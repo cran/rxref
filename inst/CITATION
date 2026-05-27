@@ -1,0 +1,10 @@
+citHeader("To cite rxref in publications, use:")
+
+bibentry(
+  bibtype = "Manual",
+  title = "rxref: Tidy Utilities for RxNorm and NDC Resolution",
+  author = person("Steven", "Smith"),
+  year = "2026",
+  note = "R package version 0.4.0",
+  url = "https://www.stevenmsmith.org/rxref/"
+)
