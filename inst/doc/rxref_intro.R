@@ -6,8 +6,7 @@ knitr::opts_chunk$set(
 )
 
 ## ----install-cran-------------------------------------------------------------
-# # Install from CRAN
-# # install.packages("rxref")
+# install.packages("rxref")
 
 ## ----install-dev--------------------------------------------------------------
 # # install.packages("pak")
@@ -21,7 +20,7 @@ knitr::opts_chunk$set(
 # resolve(c(
 #   "metformin 500 mg tablet",
 #   "00093-1048-01",
-#   "8610"
+#   "860975"
 # ))
 
 ## ----get-props----------------------------------------------------------------
@@ -29,22 +28,10 @@ knitr::opts_chunk$set(
 # 
 # get_properties(ids)
 
-## ----map-to-rxcuis------------------------------------------------------------
-# map_ndc_to_rxcui(c(
-#   "00093-1048-01",
-#   "00093-1048-10"
-# ))
-
-## ----map-to-ndcs--------------------------------------------------------------
-# map_rxcui_to_ndc("860975")
-
-## ----map-filtering------------------------------------------------------------
-# map_rxcui_to_ndc("860975", status = "ACTIVE")
-
 ## ----find-ings----------------------------------------------------------------
 # find_ingredients(c("metformin", "semaglutide", "lisinopril"))
 
-## ----ings2--------------------------------------------------------------------
+## ----ingredient-table---------------------------------------------------------
 # ingredients <- find_ingredients(c("metformin", "semaglutide")) |>
 #   filter(tty == "IN") |>
 #   distinct(
@@ -54,40 +41,72 @@ knitr::opts_chunk$set(
 # 
 # ingredients
 
-## ----prods-for-ings-----------------------------------------------------------
+## ----products-for-ingredients-------------------------------------------------
 # products <- products_for_ingredients(
-#   ingredients$ingredient_rxcui,
-#   concept_status = "active"
+#   ingredients$ingredient_rxcui
 # )
 # 
 # products
 
-## ----historical-prods---------------------------------------------------------
-# products_historical <- products_for_ingredients(
-#   ingredients$ingredient_rxcui,
-#   concept_status = "active_and_historical"
-# )
-# 
-# products_historical
-
-## ----ttys---------------------------------------------------------------------
+## ----product-ttys-------------------------------------------------------------
 # product_ttys("default")
 # product_ttys("extended_product")
 # product_ttys("extended")
 
-## ----extended-product-concepts------------------------------------------------
+## ----tty-catalogue------------------------------------------------------------
+# tty_catalogue()
+
+## ----extended-products--------------------------------------------------------
 # products_extended <- products_for_ingredients(
 #   ingredients$ingredient_rxcui,
-#   ttys = product_ttys("extended_product"),
-#   concept_status = "active"
+#   ttys = product_ttys("extended_product")
 # )
 # 
 # products_extended
 
-## ----search-------------------------------------------------------------------
+## ----clinical-attributes------------------------------------------------------
+# attrs <- get_clinical_attributes(products$product_rxcui)
+# 
+# attrs
+
+## ----summarize-routes---------------------------------------------------------
+# attrs |>
+#   count(route, dose_form_group, sort = TRUE)
+
+## ----inspect-combinations-----------------------------------------------------
+# attrs |>
+#   filter(ingredient_count > 1)
+
+## ----filter-route-------------------------------------------------------------
+# oral_products <- products |>
+#   filter_products_by_route(route = "ORAL")
+# 
+# oral_products
+
+## ----products-route-direct----------------------------------------------------
+# oral_products <- products_for_ingredients(
+#   ingredients$ingredient_rxcui,
+#   route = "ORAL"
+# )
+
+## ----ndc-to-rxcui-------------------------------------------------------------
+# map_ndc_to_rxcui(c(
+#   "00093-1048-01",
+#   "00093-1048-10"
+# ))
+
+## ----rxcui-to-ndc-------------------------------------------------------------
+# ndcs <- map_rxcui_to_ndc(
+#   oral_products$product_rxcui,
+#   status = "ACTIVE"
+# )
+# 
+# ndcs
+
+## ----search-products----------------------------------------------------------
 # search_drug(
 #   term = "metformin",
-#   return = "product",
+#   return = "rxcui",
 #   route = "ORAL"
 # )
 
@@ -99,45 +118,43 @@ knitr::opts_chunk$set(
 #   ndc_status = "ACTIVE"
 # )
 
-## ----search-concepts-ndcs-----------------------------------------------------
-# search_drug(
+## ----search-both--------------------------------------------------------------
+# metformin <- search_drug(
 #   term = "metformin",
 #   return = "both",
 #   route = "ORAL",
 #   ndc_status = "ACTIVE"
 # )
+# 
+# metformin$products
+# metformin$ndcs
 
-## ----search-historical--------------------------------------------------------
-# search_drug(
-#   term = "metformin",
-#   return = "ndc",
-#   route = "ORAL",
-#   concept_status = "active_and_historical",
-#   ndc_status = c("ACTIVE", "OBSOLETE", "UNSPECIFIED")
+## ----historical-products------------------------------------------------------
+# products_historical <- products_for_ingredients(
+#   ingredients$ingredient_rxcui,
+#   concept_status = "active_and_historical"
 # )
-
-## ----clin-attrs---------------------------------------------------------------
-# attrs <- get_clinical_attributes(products$product_rxcui)
 # 
-# attrs
+# products_historical
 
-## ----clin-attrs-routes--------------------------------------------------------
-# attrs |>
-#   count(routes, dose_form_groups, sort = TRUE)
-
-## ----clin-attrs-routes-fdcs---------------------------------------------------
-# attrs |>
-#   filter(n_ingredients > 1)
-
-## ----filter-by-route----------------------------------------------------------
-# oral_products <- products |>
-#   filter_products_by_route(route = "ORAL")
+## ----historical-ndcs----------------------------------------------------------
+# ndcs_historical <- map_rxcui_to_ndc(
+#   products_historical$product_rxcui,
+#   history = "all"
+# )
 # 
-# oral_products
+# ndcs_historical
 
-## ----cache_mem----------------------------------------------------------------
-# rxref_conf(cache = cachem::cache_mem())
+## ----rxclass-source-specific--------------------------------------------------
+# get_atc("metformin", by = "name")
+# get_epc("metformin", by = "name")
 
-## ----adjust-delay-------------------------------------------------------------
+## ----drug-classes-------------------------------------------------------------
+# get_drug_classes("metformin", by = "name")
+
+## ----config-------------------------------------------------------------------
+# rxref_conf()
+
+## ----rate-delay---------------------------------------------------------------
 # rxref_conf(rate_delay = 0.2)
 

@@ -1,19 +1,4 @@
-## ----include = FALSE----------------------------------------------------------
-# Vignettes use precomputed example data by default.
-# To rebuild examples with live RxNorm/RxClass API calls, set:
-# Sys.setenv(RXREF_BUILD_VIGNETTES_ONLINE = "true")
-
-online_env <- identical(
-  tolower(Sys.getenv("RXREF_BUILD_VIGNETTES_ONLINE")),
-  "true"
-)
-
-has_net <- tryCatch({
-  requireNamespace("curl", quietly = TRUE) && curl::has_internet()
-}, error = function(e) FALSE)
-
-run_live <- online_env && has_net
-
+## ----setup, include = FALSE---------------------------------------------------
 knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>"
@@ -24,21 +9,19 @@ library(dplyr)
 
 read_rxref_example <- function(file) {
   path <- system.file("extdata", file, package = "rxref")
+
   if (!nzchar(path)) {
     stop(
       "The example data file '", file, "' was not found. ",
-      "Reinstall rxref or rebuild the vignette with ",
-      "RXREF_BUILD_VIGNETTES_ONLINE=true."
+      "You may need to reinstall rxref to restore the bundled vignette data."
     )
   }
+
   readRDS(path)
 }
 
-## ----eval = FALSE-------------------------------------------------------------
-# Sys.setenv(RXREF_BUILD_VIGNETTES_ONLINE = "true")
-
 ## ----define-ingredients-------------------------------------------------------
-glp1.names <- c(
+glp1_names <- c(
   "semaglutide",
   "exenatide",
   "liraglutide",
@@ -48,66 +31,76 @@ glp1.names <- c(
   "tirzepatide"
 )
 
-## ----ings---------------------------------------------------------------------
-if (run_live) {
-  glp1.ings <- find_ingredients(glp1.names) |>
-    filter(tty == "IN") |>
-    distinct(
-      input,
-      ingredient_rxcui = rxcui,
-      ingredient_name = name,
-      ingredient_tty = tty
-    )
-} else {
-  glp1.ings <- read_rxref_example("glp1_ings.rds")
-}
+glp1_names
 
-glp1.ings
+## ----identify-ingredients, eval = FALSE---------------------------------------
+# glp1_ingredients <- find_ingredients(glp1_names) |>
+#   filter(tty == "IN") |>
+#   distinct(
+#     input,
+#     ingredient_rxcui = rxcui,
+#     ingredient_name = name,
+#     ingredient_tty = tty
+#   )
+# 
+# glp1_ingredients
 
-## ----tty-sets-----------------------------------------------------------------
+## ----identify-ingredients-data, include = FALSE-------------------------------
+glp1_ingredients <- read_rxref_example("glp1_ings.rds")
+
+## ----identify-ingredients-output, echo = FALSE--------------------------------
+glp1_ingredients
+
+## ----show-product-ttys--------------------------------------------------------
 product_ttys("default")
-product_ttys("extended_product")
 
-## ----prods--------------------------------------------------------------------
-if (run_live) {
-  glp1.prods <- products_for_ingredients(
-    glp1.ings$ingredient_rxcui,
-    ttys = product_ttys("default"),
-    include_combos = TRUE,
-    concept_status = "active"
-  )
-} else {
-  glp1.prods <- read_rxref_example("glp1_prods.rds")
-}
-
-glp1.prods |>
-  head(30)
-
-## ----historical-products, eval = FALSE----------------------------------------
-# glp1.prods_historical <- products_for_ingredients(
-#   glp1.ings$ingredient_rxcui,
+## ----expand-products, eval = FALSE--------------------------------------------
+# glp1_products <- products_for_ingredients(
+#   glp1_ingredients$ingredient_rxcui,
 #   ttys = product_ttys("default"),
 #   include_combos = TRUE,
-#   concept_status = "active_and_historical"
+#   concept_status = "active"
+# )
+# 
+# glp1_products
+
+## ----expand-products-data, include = FALSE------------------------------------
+glp1_products <- read_rxref_example("glp1_prods.rds")
+
+## ----expand-products-output, echo = FALSE-------------------------------------
+glp1_products |>
+  arrange(ingredient_rxcui, tty, name) |>
+  head(30)
+
+## ----inspect-product-ttys-----------------------------------------------------
+glp1_products |>
+  count(tty, sort = TRUE)
+
+## ----inspect-combinations-----------------------------------------------------
+glp1_products |>
+  filter(n_ingredients > 1) |>
+  select(ingredient_rxcui, product_rxcui, name, tty, n_ingredients) |>
+  arrange(name) |>
+  head(20)
+
+## ----map-ndcs, eval = FALSE---------------------------------------------------
+# glp1_ndc_map <- map_rxcui_to_ndc(
+#   unique(glp1_products$product_rxcui),
+#   history = "active",
+#   status = "ACTIVE"
 # )
 
-## ----ndcs---------------------------------------------------------------------
-if (run_live) {
-  glp1.ndc.map <- map_rxcui_to_ndc(
-    unique(glp1.prods$product_rxcui),
-    status = "ACTIVE"
-  )
-} else {
-  glp1.ndc.map <- read_rxref_example("glp1_ndc_map.rds")
-}
+## ----map-ndcs-data, include = FALSE-------------------------------------------
+glp1_ndc_map <- read_rxref_example("glp1_ndc_map.rds")
 
-glp1.ndcs <- glp1.ndc.map |>
+## ----build-ndc-list-----------------------------------------------------------
+glp1_ndcs <- glp1_ndc_map |>
   left_join(
-    glp1.prods,
+    glp1_products,
     by = c("rxcui" = "product_rxcui")
   ) |>
   left_join(
-    glp1.ings |>
+    glp1_ingredients |>
       select(ingredient_rxcui, ingredient_name),
     by = "ingredient_rxcui"
   ) |>
@@ -117,49 +110,81 @@ glp1.ndcs <- glp1.ndc.map |>
     product_rxcui = rxcui,
     ndc11,
     ndc_status,
-    name,
+    product_name = name,
     tty
   ) |>
   arrange(ingredient_name, product_rxcui, ndc11)
 
-glp1.ndcs |>
+glp1_ndcs |>
   head(30)
 
-## ----search-------------------------------------------------------------------
-if (run_live) {
-  alt.glp1.ndcs <- search_drug(
-    term = glp1.names,
-    return = "ndc",
-    concept_status = "active",
-    ndc_status = c("ACTIVE", "OBSOLETE", "UNSPECIFIED")
-  )
-} else {
-  alt.glp1.ndcs <- read_rxref_example("alt_glp1_ndc.rds")
-}
+## ----qc-counts----------------------------------------------------------------
+glp1_ndcs |>
+  group_by(ingredient_name) |>
+  summarise(
+    n_products = n_distinct(product_rxcui),
+    n_ndcs = n_distinct(ndc11, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  arrange(ingredient_name)
 
-alt.glp1.ndcs |>
-  arrange(ingredient_name, product_rxcui, ndc11) |>
-  head(30)
+## ----qc-unmapped--------------------------------------------------------------
+glp1_products |>
+  anti_join(
+    glp1_ndcs |>
+      filter(!is.na(ndc11)) |>
+      distinct(product_rxcui),
+    by = "product_rxcui"
+  ) |>
+  select(ingredient_rxcui, product_rxcui, name, tty, n_ingredients) |>
+  arrange(name)
 
-## ----search-historical, eval = FALSE------------------------------------------
-# search_drug(
-#   term = glp1.names,
+## ----shortcut-search, eval = FALSE--------------------------------------------
+# glp1_ndcs_shortcut <- search_drug(
+#   term = glp1_names,
 #   return = "ndc",
-#   concept_status = "active_and_historical",
-#   ndc_status = c("ACTIVE", "OBSOLETE", "UNSPECIFIED")
+#   ndc_status = "ACTIVE",
+#   concept_status = "active"
+# )
+# 
+# glp1_ndcs_shortcut
+
+## ----shortcut-search-data, include = FALSE------------------------------------
+glp1_ndcs_shortcut <- read_rxref_example("glp1_ndcs_search.rds") |>
+  filter(ndc_status == "ACTIVE")
+
+## ----shortcut-search-output, echo = FALSE-------------------------------------
+glp1_ndcs_shortcut |>
+  arrange(product_rxcui, ndc11) |>
+  head(30)
+
+## ----no-combinations, eval = FALSE--------------------------------------------
+# glp1_products_single <- products_for_ingredients(
+#   glp1_ingredients$ingredient_rxcui,
+#   ttys = product_ttys("default"),
+#   include_combos = FALSE,
+#   concept_status = "active"
 # )
 
-## ----check--------------------------------------------------------------------
-glp1.ndcs |>
-  filter(!is.na(ndc11)) |>
-  arrange(ingredient_name, product_rxcui, ndc11) |>
-  head(30)
+## ----broader-ttys, eval = FALSE-----------------------------------------------
+# glp1_products_extended <- products_for_ingredients(
+#   glp1_ingredients$ingredient_rxcui,
+#   ttys = product_ttys("extended_product"),
+#   include_combos = TRUE,
+#   concept_status = "active"
+# )
 
-## ----status-example, eval = FALSE---------------------------------------------
-# search_drug(
-#   term = "semaglutide",
-#   return = "ndc",
-#   concept_status = "active_and_historical",
-#   ndc_status = c("ACTIVE", "OBSOLETE", "UNSPECIFIED")
+## ----historical-products, eval = FALSE----------------------------------------
+# glp1_products_historical <- products_for_ingredients(
+#   glp1_ingredients$ingredient_rxcui,
+#   ttys = product_ttys("default"),
+#   include_combos = TRUE,
+#   concept_status = "active_and_historical"
+# )
+
+## ----historical-ndcs, eval = FALSE--------------------------------------------
+# glp1_ndcs_historical <- map_rxcui_to_ndc(
+#   unique(glp1_products_historical$product_rxcui),
+#   history = "all"
 # )
 

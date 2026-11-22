@@ -348,24 +348,28 @@ therapies</h1>
 <h2>Case</h2>
 <p>Suppose we need to identify users of GLP-1 receptor agonists and
 related incretin-based therapies from EHR prescribing data, pharmacy
-claims data, or both. To accomplish this, we need a medication list that
-includes relevant RxNorm product concepts and, when available,
-corresponding NDCs.</p>
-<p>This vignette walks through two approaches:</p>
+claims data, or both. To accomplish this, we need a reproducible
+medication definition that identifies relevant RxNorm product concepts
+and, when needed, corresponding National Drug Codes (NDCs).</p>
+<p>This case study builds that definition in four steps:</p>
 <ol style="list-style-type: decimal">
-<li>a transparent step-by-step workflow that starts with a curated list
-of ingredient names; and</li>
-<li>a compact workflow using <code>search_drug()</code>.</li>
+<li>define the ingredients of interest;</li>
+<li>resolve the ingredient names to RxNorm ingredient RxCUIs;</li>
+<li>expand those ingredients to product-level RxNorm concepts; and</li>
+<li>map the final product concepts to NDCs.</li>
 </ol>
-<p>The examples use precomputed data by default so the vignette can be
-built without querying the live RxNorm API. To rebuild the examples with
-live API calls, set:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">Sys.setenv</span>(<span class="at">RXREF_BUILD_VIGNETTES_ONLINE =</span> <span class="st">&quot;true&quot;</span>)</span></code></pre></div>
+<p>We first work through these steps explicitly. At the end, we show how
+<code>search_drug()</code> can provide a more compact version of the
+same common workflow.</p>
+<p>The displayed results use precomputed data bundled with
+<code>rxref</code>, so the vignette can be built without requiring
+access to the live RxNorm API. The code shown below is the code users
+can run interactively to generate the results from the current API.</p>
 </div>
-<div id="defining-the-ingredient-list" class="section level2">
-<h2>Defining the ingredient list</h2>
-<p>For this example, we start with a prespecified list of GLP-1 receptor
-agonists and related incretin-based therapies:</p>
+<div id="define-the-ingredient-list" class="section level2">
+<h2>Define the ingredient list</h2>
+<p>For this example, we start with a list of GLP-1 receptor agonists and
+related incretin-based therapies:</p>
 <ul>
 <li>exenatide</li>
 <li>liraglutide</li>
@@ -375,318 +379,365 @@ agonists and related incretin-based therapies:</p>
 <li>semaglutide</li>
 <li>tirzepatide</li>
 </ul>
-<p>Tirzepatide is included here because many applied studies group it
-with GLP-1-based incretin therapies, although it is a dual GIP/GLP-1
-receptor agonist rather than a GLP-1 receptor agonist alone.</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>glp1.names <span class="ot">&lt;-</span> <span class="fu">c</span>(</span>
-<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>  <span class="st">&quot;semaglutide&quot;</span>,</span>
-<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>  <span class="st">&quot;exenatide&quot;</span>,</span>
-<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>  <span class="st">&quot;liraglutide&quot;</span>,</span>
-<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>  <span class="st">&quot;lixisenatide&quot;</span>,</span>
-<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>  <span class="st">&quot;dulaglutide&quot;</span>,</span>
-<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>  <span class="st">&quot;albiglutide&quot;</span>,</span>
-<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>  <span class="st">&quot;tirzepatide&quot;</span></span>
-<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a>)</span></code></pre></div>
+<p>Tirzepatide is included because many applied studies group it with
+GLP-1-based incretin therapies, even though it is technically a dual
+GIP/GLP-1 receptor agonist rather than a standalone GLP-1 receptor
+agonist.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a>glp1_names <span class="ot">&lt;-</span> <span class="fu">c</span>(</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a>  <span class="st">&quot;semaglutide&quot;</span>,</span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>  <span class="st">&quot;exenatide&quot;</span>,</span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a>  <span class="st">&quot;liraglutide&quot;</span>,</span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a>  <span class="st">&quot;lixisenatide&quot;</span>,</span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a>  <span class="st">&quot;dulaglutide&quot;</span>,</span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a>  <span class="st">&quot;albiglutide&quot;</span>,</span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a>  <span class="st">&quot;tirzepatide&quot;</span></span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a>)</span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a>glp1_names</span>
+<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a><span class="co">#&gt; [1] &quot;semaglutide&quot;  &quot;exenatide&quot;    &quot;liraglutide&quot;  &quot;lixisenatide&quot; &quot;dulaglutide&quot; </span></span>
+<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a><span class="co">#&gt; [6] &quot;albiglutide&quot;  &quot;tirzepatide&quot;</span></span></code></pre></div>
 </div>
-<div id="option-1-step-by-step-medication-list-construction" class="section level2">
-<h2>Option 1: Step-by-step medication list construction</h2>
-<div id="identify-ingredient-rxcuis" class="section level3">
-<h3>Identify ingredient RxCUIs</h3>
-<p>First, we use <code>find_ingredients()</code> to identify
-ingredient-level RxCUIs. For this example, we retain concepts with TTY =
-<code>&quot;IN&quot;</code>, corresponding to RxNorm ingredient concepts. You can
-see available TTY values and descriptions with
-<code>tty_catalogue()</code>.</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="cf">if</span> (run_live) {</span>
-<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>  glp1.ings <span class="ot">&lt;-</span> <span class="fu">find_ingredients</span>(glp1.names) <span class="sc">|&gt;</span></span>
-<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>    <span class="fu">filter</span>(tty <span class="sc">==</span> <span class="st">&quot;IN&quot;</span>) <span class="sc">|&gt;</span></span>
-<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>    <span class="fu">distinct</span>(</span>
-<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a>      input,</span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>      <span class="at">ingredient_rxcui =</span> rxcui,</span>
-<span id="cb3-7"><a href="#cb3-7" tabindex="-1"></a>      <span class="at">ingredient_name =</span> name,</span>
-<span id="cb3-8"><a href="#cb3-8" tabindex="-1"></a>      <span class="at">ingredient_tty =</span> tty</span>
-<span id="cb3-9"><a href="#cb3-9" tabindex="-1"></a>    )</span>
-<span id="cb3-10"><a href="#cb3-10" tabindex="-1"></a>} <span class="cf">else</span> {</span>
-<span id="cb3-11"><a href="#cb3-11" tabindex="-1"></a>  glp1.ings <span class="ot">&lt;-</span> <span class="fu">read_rxref_example</span>(<span class="st">&quot;glp1_ings.rds&quot;</span>)</span>
-<span id="cb3-12"><a href="#cb3-12" tabindex="-1"></a>}</span>
-<span id="cb3-13"><a href="#cb3-13" tabindex="-1"></a></span>
-<span id="cb3-14"><a href="#cb3-14" tabindex="-1"></a>glp1.ings</span>
-<span id="cb3-15"><a href="#cb3-15" tabindex="-1"></a><span class="co">#&gt; # A tibble: 7 × 4</span></span>
-<span id="cb3-16"><a href="#cb3-16" tabindex="-1"></a><span class="co">#&gt;   input        ingredient_rxcui ingredient_name ingredient_tty</span></span>
-<span id="cb3-17"><a href="#cb3-17" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;        &lt;chr&gt;            &lt;chr&gt;           &lt;chr&gt;         </span></span>
-<span id="cb3-18"><a href="#cb3-18" tabindex="-1"></a><span class="co">#&gt; 1 albiglutide  1534763          albiglutide     IN            </span></span>
-<span id="cb3-19"><a href="#cb3-19" tabindex="-1"></a><span class="co">#&gt; 2 dulaglutide  1551291          dulaglutide     IN            </span></span>
-<span id="cb3-20"><a href="#cb3-20" tabindex="-1"></a><span class="co">#&gt; 3 exenatide    60548            exenatide       IN            </span></span>
-<span id="cb3-21"><a href="#cb3-21" tabindex="-1"></a><span class="co">#&gt; 4 liraglutide  475968           liraglutide     IN            </span></span>
-<span id="cb3-22"><a href="#cb3-22" tabindex="-1"></a><span class="co">#&gt; 5 lixisenatide 1440051          lixisenatide    IN            </span></span>
-<span id="cb3-23"><a href="#cb3-23" tabindex="-1"></a><span class="co">#&gt; 6 semaglutide  1991302          semaglutide     IN            </span></span>
-<span id="cb3-24"><a href="#cb3-24" tabindex="-1"></a><span class="co">#&gt; 7 tirzepatide  2601723          tirzepatide     IN</span></span></code></pre></div>
+<div id="step-1-identify-ingredient-rxcuis" class="section level2">
+<h2>Step 1: Identify ingredient RxCUIs</h2>
+<p><code>find_ingredients()</code> resolves free-text drug names to
+ingredient-level RxNorm concepts. For this medication definition, we
+retain TTY = <code>&quot;IN&quot;</code>, which represents the base RxNorm
+ingredient concept.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a>glp1_ingredients <span class="ot">&lt;-</span> <span class="fu">find_ingredients</span>(glp1_names) <span class="sc">|&gt;</span></span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>  <span class="fu">filter</span>(tty <span class="sc">==</span> <span class="st">&quot;IN&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>  <span class="fu">distinct</span>(</span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>    input,</span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>    <span class="at">ingredient_rxcui =</span> rxcui,</span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>    <span class="at">ingredient_name =</span> name,</span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>    <span class="at">ingredient_tty =</span> tty</span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>  )</span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a>glp1_ingredients</span></code></pre></div>
+<pre><code>#&gt; # A tibble: 7 × 4
+#&gt;   input        ingredient_rxcui ingredient_name ingredient_tty
+#&gt;   &lt;chr&gt;        &lt;chr&gt;            &lt;chr&gt;           &lt;chr&gt;         
+#&gt; 1 semaglutide  1991302          semaglutide     IN            
+#&gt; 2 exenatide    60548            exenatide       IN            
+#&gt; 3 liraglutide  475968           liraglutide     IN            
+#&gt; 4 lixisenatide 1440051          lixisenatide    IN            
+#&gt; 5 dulaglutide  1551291          dulaglutide     IN            
+#&gt; 6 albiglutide  1534763          albiglutide     IN            
+#&gt; 7 tirzepatide  2601723          tirzepatide     IN</code></pre>
+<p>This step is useful for checking that each study-defined ingredient
+maps to the intended RxNorm concept before expanding the definition to
+products. For unfamiliar term types, <code>tty_catalogue()</code>
+provides a description of common RxNorm TTYs.</p>
 </div>
-<div id="expand-ingredients-to-product-rxcuis" class="section level3">
-<h3>Expand ingredients to product RxCUIs</h3>
-<p>Next, we use <code>products_for_ingredients()</code> to identify
-product concepts related to the ingredient RxCUIs.</p>
-<p>By default, this workflow focuses on active RxNorm concepts. This is
-usually appropriate for current medication list construction. For
-studies covering older calendar periods, users may want to include
-historical RxNorm concepts as well.</p>
+<div id="step-2-expand-ingredients-to-product-rxcuis" class="section level2">
+<h2>Step 2: Expand ingredients to product RxCUIs</h2>
+<p>Next, <code>products_for_ingredients()</code> identifies product
+concepts that contain the selected ingredients.</p>
+<p>By default, <code>product_ttys(&quot;default&quot;)</code> includes the
+product-focused TTYs SCD, SBD, GPCK, and BPCK. These are generally the
+most useful concepts when the goal is to identify prescribable or
+dispensable products and eventually map them to NDCs.</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="fu">product_ttys</span>(<span class="st">&quot;default&quot;</span>)</span>
-<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="co">#&gt; [1] &quot;SCD&quot;  &quot;SBD&quot;  &quot;GPCK&quot; &quot;BPCK&quot;</span></span>
-<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a><span class="fu">product_ttys</span>(<span class="st">&quot;extended_product&quot;</span>)</span>
-<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a><span class="co">#&gt;  [1] &quot;SCD&quot;   &quot;SBD&quot;   &quot;GPCK&quot;  &quot;BPCK&quot;  &quot;SCDG&quot;  &quot;SBDG&quot;  &quot;SCDF&quot;  &quot;SBDF&quot;  &quot;SBDFP&quot;</span></span>
-<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a><span class="co">#&gt; [10] &quot;SCDFP&quot; &quot;SCDGP&quot;</span></span></code></pre></div>
-<p>The default product TTY set is intended to capture product concepts
-that are commonly useful for medication list construction and NDC
-mapping. A broader product-related set is available with
-<code>product_ttys(&quot;extended_product&quot;)</code>. Users can also supply
-their own character vector of TTYs.</p>
-<p>In this example, we include combination products. That means products
-containing a GLP-1-related ingredient plus one or more other ingredients
-may be retained.</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a><span class="cf">if</span> (run_live) {</span>
-<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>  glp1.prods <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
-<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>    glp1.ings<span class="sc">$</span>ingredient_rxcui,</span>
-<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>    <span class="at">ttys =</span> <span class="fu">product_ttys</span>(<span class="st">&quot;default&quot;</span>),</span>
-<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>    <span class="at">include_combos =</span> <span class="cn">TRUE</span>,</span>
-<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>    <span class="at">concept_status =</span> <span class="st">&quot;active&quot;</span></span>
-<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a>  )</span>
-<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>} <span class="cf">else</span> {</span>
-<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a>  glp1.prods <span class="ot">&lt;-</span> <span class="fu">read_rxref_example</span>(<span class="st">&quot;glp1_prods.rds&quot;</span>)</span>
-<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a>}</span>
-<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a></span>
-<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a>glp1.prods <span class="sc">|&gt;</span></span>
-<span id="cb5-13"><a href="#cb5-13" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">30</span>)</span>
-<span id="cb5-14"><a href="#cb5-14" tabindex="-1"></a><span class="co">#&gt; # A tibble: 30 × 5</span></span>
-<span id="cb5-15"><a href="#cb5-15" tabindex="-1"></a><span class="co">#&gt;    ingredient_rxcui product_rxcui name                       tty   n_ingredients</span></span>
-<span id="cb5-16"><a href="#cb5-16" tabindex="-1"></a><span class="co">#&gt;    &lt;chr&gt;            &lt;chr&gt;         &lt;chr&gt;                      &lt;chr&gt;         &lt;int&gt;</span></span>
-<span id="cb5-17"><a href="#cb5-17" tabindex="-1"></a><span class="co">#&gt;  1 1440051          1858995       3 ML insulin glargine 100… SCD               2</span></span>
-<span id="cb5-18"><a href="#cb5-18" tabindex="-1"></a><span class="co">#&gt;  2 1440051          1859000       3 ML insulin glargine 100… SBD               2</span></span>
-<span id="cb5-19"><a href="#cb5-19" tabindex="-1"></a><span class="co">#&gt;  3 1534763          1534800       0.5 ML albiglutide 60 MG/… SCD               1</span></span>
-<span id="cb5-20"><a href="#cb5-20" tabindex="-1"></a><span class="co">#&gt;  4 1534763          1534820       0.5 ML albiglutide 100 MG… SCD               1</span></span>
-<span id="cb5-21"><a href="#cb5-21" tabindex="-1"></a><span class="co">#&gt;  5 1551291          1551295       0.5 ML dulaglutide 1.5 MG… SCD               1</span></span>
-<span id="cb5-22"><a href="#cb5-22" tabindex="-1"></a><span class="co">#&gt;  6 1551291          1551300       0.5 ML dulaglutide 1.5 MG… SBD               1</span></span>
-<span id="cb5-23"><a href="#cb5-23" tabindex="-1"></a><span class="co">#&gt;  7 1551291          1551304       0.5 ML dulaglutide 3 MG/M… SCD               1</span></span>
-<span id="cb5-24"><a href="#cb5-24" tabindex="-1"></a><span class="co">#&gt;  8 1551291          1551306       0.5 ML dulaglutide 3 MG/M… SBD               1</span></span>
-<span id="cb5-25"><a href="#cb5-25" tabindex="-1"></a><span class="co">#&gt;  9 1551291          2395777       0.5 ML dulaglutide 6 MG/M… SCD               1</span></span>
-<span id="cb5-26"><a href="#cb5-26" tabindex="-1"></a><span class="co">#&gt; 10 1551291          2395779       0.5 ML dulaglutide 6 MG/M… SBD               1</span></span>
-<span id="cb5-27"><a href="#cb5-27" tabindex="-1"></a><span class="co">#&gt; # ℹ 20 more rows</span></span></code></pre></div>
-<p>Combination products may appear when
-<code>include_combos = TRUE</code>. Depending on the function,
-ingredient fields for combination products may be summarized across
-ingredients, while product-level rows remain one row per product
-concept. Users should inspect ingredient fields and
-<code>n_ingredients</code> before deciding whether to include or exclude
-fixed-dose combination products.</p>
-</div>
-<div id="include-historical-rxnorm-concepts-when-needed" class="section level3">
-<h3>Include historical RxNorm concepts when needed</h3>
-<p>For historical studies, formulary reconstruction, or claims data
-spanning older calendar periods, users may want to include both active
-and historical RxNorm concepts.</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>glp1.prods_historical <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
-<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>  glp1.ings<span class="sc">$</span>ingredient_rxcui,</span>
-<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>  <span class="at">ttys =</span> <span class="fu">product_ttys</span>(<span class="st">&quot;default&quot;</span>),</span>
-<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>  <span class="at">include_combos =</span> <span class="cn">TRUE</span>,</span>
-<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active_and_historical&quot;</span></span>
-<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a>)</span></code></pre></div>
-<p>Historical concepts can be useful when reconstructing medication
-exposure during older study periods. However, some historical concepts
-may have less complete clinical attribute information than active
-concepts. Users should review route, dose form, ingredient count, and
-NDC mappings carefully when including historical concepts.</p>
-</div>
-<div id="map-product-rxcuis-to-ndcs" class="section level3">
-<h3>Map product RxCUIs to NDCs</h3>
-<p>Next, we identify NDCs associated with the product RxCUIs. Not all
-RxCUIs map to NDCs, so some product concepts may not have corresponding
-NDC values.</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="cf">if</span> (run_live) {</span>
-<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>  glp1.ndc.map <span class="ot">&lt;-</span> <span class="fu">map_rxcui_to_ndc</span>(</span>
-<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>    <span class="fu">unique</span>(glp1.prods<span class="sc">$</span>product_rxcui),</span>
-<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>    <span class="at">status =</span> <span class="st">&quot;ACTIVE&quot;</span></span>
-<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>  )</span>
-<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>} <span class="cf">else</span> {</span>
-<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a>  glp1.ndc.map <span class="ot">&lt;-</span> <span class="fu">read_rxref_example</span>(<span class="st">&quot;glp1_ndc_map.rds&quot;</span>)</span>
-<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a>}</span>
-<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a></span>
-<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a>glp1.ndcs <span class="ot">&lt;-</span> glp1.ndc.map <span class="sc">|&gt;</span></span>
-<span id="cb7-11"><a href="#cb7-11" tabindex="-1"></a>  <span class="fu">left_join</span>(</span>
-<span id="cb7-12"><a href="#cb7-12" tabindex="-1"></a>    glp1.prods,</span>
-<span id="cb7-13"><a href="#cb7-13" tabindex="-1"></a>    <span class="at">by =</span> <span class="fu">c</span>(<span class="st">&quot;rxcui&quot;</span> <span class="ot">=</span> <span class="st">&quot;product_rxcui&quot;</span>)</span>
-<span id="cb7-14"><a href="#cb7-14" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb7-15"><a href="#cb7-15" tabindex="-1"></a>  <span class="fu">left_join</span>(</span>
-<span id="cb7-16"><a href="#cb7-16" tabindex="-1"></a>    glp1.ings <span class="sc">|&gt;</span></span>
-<span id="cb7-17"><a href="#cb7-17" tabindex="-1"></a>      <span class="fu">select</span>(ingredient_rxcui, ingredient_name),</span>
-<span id="cb7-18"><a href="#cb7-18" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">&quot;ingredient_rxcui&quot;</span></span>
-<span id="cb7-19"><a href="#cb7-19" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb7-20"><a href="#cb7-20" tabindex="-1"></a>  <span class="fu">distinct</span>(</span>
-<span id="cb7-21"><a href="#cb7-21" tabindex="-1"></a>    ingredient_rxcui,</span>
-<span id="cb7-22"><a href="#cb7-22" tabindex="-1"></a>    ingredient_name,</span>
-<span id="cb7-23"><a href="#cb7-23" tabindex="-1"></a>    <span class="at">product_rxcui =</span> rxcui,</span>
-<span id="cb7-24"><a href="#cb7-24" tabindex="-1"></a>    ndc11,</span>
-<span id="cb7-25"><a href="#cb7-25" tabindex="-1"></a>    ndc_status,</span>
-<span id="cb7-26"><a href="#cb7-26" tabindex="-1"></a>    name,</span>
-<span id="cb7-27"><a href="#cb7-27" tabindex="-1"></a>    tty</span>
-<span id="cb7-28"><a href="#cb7-28" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
-<span id="cb7-29"><a href="#cb7-29" tabindex="-1"></a>  <span class="fu">arrange</span>(ingredient_name, product_rxcui, ndc11)</span>
-<span id="cb7-30"><a href="#cb7-30" tabindex="-1"></a></span>
-<span id="cb7-31"><a href="#cb7-31" tabindex="-1"></a>glp1.ndcs <span class="sc">|&gt;</span></span>
-<span id="cb7-32"><a href="#cb7-32" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">30</span>)</span>
-<span id="cb7-33"><a href="#cb7-33" tabindex="-1"></a><span class="co">#&gt; # A tibble: 30 × 7</span></span>
-<span id="cb7-34"><a href="#cb7-34" tabindex="-1"></a><span class="co">#&gt;    ingredient_rxcui ingredient_name product_rxcui ndc11   ndc_status name  tty  </span></span>
-<span id="cb7-35"><a href="#cb7-35" tabindex="-1"></a><span class="co">#&gt;    &lt;chr&gt;            &lt;chr&gt;           &lt;chr&gt;         &lt;chr&gt;   &lt;chr&gt;      &lt;chr&gt; &lt;chr&gt;</span></span>
-<span id="cb7-36"><a href="#cb7-36" tabindex="-1"></a><span class="co">#&gt;  1 1551291          dulaglutide     1551300       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-37"><a href="#cb7-37" tabindex="-1"></a><span class="co">#&gt;  2 1551291          dulaglutide     1551300       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-38"><a href="#cb7-38" tabindex="-1"></a><span class="co">#&gt;  3 1551291          dulaglutide     1551300       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-39"><a href="#cb7-39" tabindex="-1"></a><span class="co">#&gt;  4 1551291          dulaglutide     1551300       500903… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-40"><a href="#cb7-40" tabindex="-1"></a><span class="co">#&gt;  5 1551291          dulaglutide     1551300       500906… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-41"><a href="#cb7-41" tabindex="-1"></a><span class="co">#&gt;  6 1551291          dulaglutide     1551306       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-42"><a href="#cb7-42" tabindex="-1"></a><span class="co">#&gt;  7 1551291          dulaglutide     1551306       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-43"><a href="#cb7-43" tabindex="-1"></a><span class="co">#&gt;  8 1551291          dulaglutide     1551306       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-44"><a href="#cb7-44" tabindex="-1"></a><span class="co">#&gt;  9 1551291          dulaglutide     1551306       500903… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-45"><a href="#cb7-45" tabindex="-1"></a><span class="co">#&gt; 10 1551291          dulaglutide     1551306       500906… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb7-46"><a href="#cb7-46" tabindex="-1"></a><span class="co">#&gt; # ℹ 20 more rows</span></span></code></pre></div>
-<p>At this point, we have a product-level and NDC-level medication list
-that can be used to query EHR prescribing data, pharmacy dispensing
-data, or pharmacy claims data.</p>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a><span class="co">#&gt; [1] &quot;SCD&quot;  &quot;SBD&quot;  &quot;GPCK&quot; &quot;BPCK&quot;</span></span></code></pre></div>
+<p>For this example, we retain fixed-dose combination products and use
+only currently active RxNorm concepts.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>glp1_products <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>  glp1_ingredients<span class="sc">$</span>ingredient_rxcui,</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  <span class="at">ttys =</span> <span class="fu">product_ttys</span>(<span class="st">&quot;default&quot;</span>),</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>  <span class="at">include_combos =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active&quot;</span></span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>)</span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a></span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a>glp1_products</span></code></pre></div>
+<pre><code>#&gt; # A tibble: 30 × 5
+#&gt;    ingredient_rxcui product_rxcui name                       tty   n_ingredients
+#&gt;    &lt;chr&gt;            &lt;chr&gt;         &lt;chr&gt;                      &lt;chr&gt;         &lt;int&gt;
+#&gt;  1 1440051          1859000       3 ML insulin glargine 100… SBD               2
+#&gt;  2 1440051          1858995       3 ML insulin glargine 100… SCD               2
+#&gt;  3 1534763          1534820       0.5 ML albiglutide 100 MG… SCD               1
+#&gt;  4 1534763          1534800       0.5 ML albiglutide 60 MG/… SCD               1
+#&gt;  5 1551291          1551300       0.5 ML dulaglutide 1.5 MG… SBD               1
+#&gt;  6 1551291          1551306       0.5 ML dulaglutide 3 MG/M… SBD               1
+#&gt;  7 1551291          2395779       0.5 ML dulaglutide 6 MG/M… SBD               1
+#&gt;  8 1551291          2395785       0.5 ML dulaglutide 9 MG/M… SBD               1
+#&gt;  9 1551291          1551295       0.5 ML dulaglutide 1.5 MG… SCD               1
+#&gt; 10 1551291          1551304       0.5 ML dulaglutide 3 MG/M… SCD               1
+#&gt; # ℹ 20 more rows</code></pre>
+<div id="inspect-the-product-set" class="section level3">
+<h3>Inspect the product set</h3>
+<p>Before mapping products to NDCs, it is useful to inspect what was
+returned. For example, we can summarize the product TTYs:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>glp1_products <span class="sc">|&gt;</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>  <span class="fu">count</span>(tty, <span class="at">sort =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt; # A tibble: 2 × 2</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="co">#&gt;   tty       n</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt; &lt;int&gt;</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; 1 SBD      82</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="co">#&gt; 2 SCD      55</span></span></code></pre></div>
+<p>Because <code>include_combos = TRUE</code>, the product set may also
+contain fixed-dose combination products. <code>n_ingredients</code> can
+be used to identify them:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>glp1_products <span class="sc">|&gt;</span></span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>  <span class="fu">filter</span>(n_ingredients <span class="sc">&gt;</span> <span class="dv">1</span>) <span class="sc">|&gt;</span></span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>  <span class="fu">select</span>(ingredient_rxcui, product_rxcui, name, tty, n_ingredients) <span class="sc">|&gt;</span></span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>  <span class="fu">arrange</span>(name) <span class="sc">|&gt;</span></span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">20</span>)</span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a><span class="co">#&gt; # A tibble: 4 × 5</span></span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="co">#&gt;   ingredient_rxcui product_rxcui name                        tty   n_ingredients</span></span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;            &lt;chr&gt;         &lt;chr&gt;                       &lt;chr&gt;         &lt;int&gt;</span></span>
+<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a><span class="co">#&gt; 1 475968           1860167       3 ML insulin degludec 100 … SCD               2</span></span>
+<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a><span class="co">#&gt; 2 475968           1860172       3 ML insulin degludec 100 … SBD               2</span></span>
+<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a><span class="co">#&gt; 3 1440051          1858995       3 ML insulin glargine 100 … SCD               2</span></span>
+<span id="cb8-12"><a href="#cb8-12" tabindex="-1"></a><span class="co">#&gt; 4 1440051          1859000       3 ML insulin glargine 100 … SBD               2</span></span></code></pre></div>
+<p>Whether these products belong in the final exposure definition
+depends on the study. The important point is to make that decision
+explicit vs. assuming that every product containing an ingredient of
+interest should automatically be retained.</p>
 </div>
 </div>
-<div id="option-2-use-search_drug-for-a-compact-workflow" class="section level2">
-<h2>Option 2: Use <code>search_drug()</code> for a compact workflow</h2>
-<p>The same goal can often be accomplished in one step with
-<code>search_drug()</code>. This function combines ingredient searching,
-product expansion, optional route filtering, and optional NDC
+<div id="step-3-map-product-rxcuis-to-ndcs" class="section level2">
+<h2>Step 3: Map product RxCUIs to NDCs</h2>
+<p>If the exposure data contain NDCs, the next step is to map the
+selected product RxCUIs to corresponding NDCs.</p>
+<p>Here we request currently active NDC associations and retain NDCs
+whose reported status is <code>&quot;ACTIVE&quot;</code>.</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>glp1_ndc_map <span class="ot">&lt;-</span> <span class="fu">map_rxcui_to_ndc</span>(</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>  <span class="fu">unique</span>(glp1_products<span class="sc">$</span>product_rxcui),</span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  <span class="at">history =</span> <span class="st">&quot;active&quot;</span>,</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>  <span class="at">status =</span> <span class="st">&quot;ACTIVE&quot;</span></span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>)</span></code></pre></div>
+<p>We can then join the NDC mapping back to the product and ingredient
+information to create a study-friendly medication list.</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>glp1_ndcs <span class="ot">&lt;-</span> glp1_ndc_map <span class="sc">|&gt;</span></span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>  <span class="fu">left_join</span>(</span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a>    glp1_products,</span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a>    <span class="at">by =</span> <span class="fu">c</span>(<span class="st">&quot;rxcui&quot;</span> <span class="ot">=</span> <span class="st">&quot;product_rxcui&quot;</span>)</span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a>  <span class="fu">left_join</span>(</span>
+<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a>    glp1_ingredients <span class="sc">|&gt;</span></span>
+<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a>      <span class="fu">select</span>(ingredient_rxcui, ingredient_name),</span>
+<span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">&quot;ingredient_rxcui&quot;</span></span>
+<span id="cb10-10"><a href="#cb10-10" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb10-11"><a href="#cb10-11" tabindex="-1"></a>  <span class="fu">distinct</span>(</span>
+<span id="cb10-12"><a href="#cb10-12" tabindex="-1"></a>    ingredient_rxcui,</span>
+<span id="cb10-13"><a href="#cb10-13" tabindex="-1"></a>    ingredient_name,</span>
+<span id="cb10-14"><a href="#cb10-14" tabindex="-1"></a>    <span class="at">product_rxcui =</span> rxcui,</span>
+<span id="cb10-15"><a href="#cb10-15" tabindex="-1"></a>    ndc11,</span>
+<span id="cb10-16"><a href="#cb10-16" tabindex="-1"></a>    ndc_status,</span>
+<span id="cb10-17"><a href="#cb10-17" tabindex="-1"></a>    <span class="at">product_name =</span> name,</span>
+<span id="cb10-18"><a href="#cb10-18" tabindex="-1"></a>    tty</span>
+<span id="cb10-19"><a href="#cb10-19" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb10-20"><a href="#cb10-20" tabindex="-1"></a>  <span class="fu">arrange</span>(ingredient_name, product_rxcui, ndc11)</span>
+<span id="cb10-21"><a href="#cb10-21" tabindex="-1"></a></span>
+<span id="cb10-22"><a href="#cb10-22" tabindex="-1"></a>glp1_ndcs <span class="sc">|&gt;</span></span>
+<span id="cb10-23"><a href="#cb10-23" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">30</span>)</span>
+<span id="cb10-24"><a href="#cb10-24" tabindex="-1"></a><span class="co">#&gt; # A tibble: 30 × 7</span></span>
+<span id="cb10-25"><a href="#cb10-25" tabindex="-1"></a><span class="co">#&gt;    ingredient_rxcui ingredient_name product_rxcui ndc11  ndc_status product_name</span></span>
+<span id="cb10-26"><a href="#cb10-26" tabindex="-1"></a><span class="co">#&gt;    &lt;chr&gt;            &lt;chr&gt;           &lt;chr&gt;         &lt;chr&gt;  &lt;chr&gt;      &lt;chr&gt;       </span></span>
+<span id="cb10-27"><a href="#cb10-27" tabindex="-1"></a><span class="co">#&gt;  1 1551291          dulaglutide     1551300       00002… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-28"><a href="#cb10-28" tabindex="-1"></a><span class="co">#&gt;  2 1551291          dulaglutide     1551300       00002… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-29"><a href="#cb10-29" tabindex="-1"></a><span class="co">#&gt;  3 1551291          dulaglutide     1551300       00002… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-30"><a href="#cb10-30" tabindex="-1"></a><span class="co">#&gt;  4 1551291          dulaglutide     1551300       50090… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-31"><a href="#cb10-31" tabindex="-1"></a><span class="co">#&gt;  5 1551291          dulaglutide     1551300       50090… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-32"><a href="#cb10-32" tabindex="-1"></a><span class="co">#&gt;  6 1551291          dulaglutide     1551306       00002… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-33"><a href="#cb10-33" tabindex="-1"></a><span class="co">#&gt;  7 1551291          dulaglutide     1551306       00002… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-34"><a href="#cb10-34" tabindex="-1"></a><span class="co">#&gt;  8 1551291          dulaglutide     1551306       00002… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-35"><a href="#cb10-35" tabindex="-1"></a><span class="co">#&gt;  9 1551291          dulaglutide     1551306       50090… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-36"><a href="#cb10-36" tabindex="-1"></a><span class="co">#&gt; 10 1551291          dulaglutide     1551306       50090… ACTIVE     0.5 ML dula…</span></span>
+<span id="cb10-37"><a href="#cb10-37" tabindex="-1"></a><span class="co">#&gt; # ℹ 20 more rows</span></span>
+<span id="cb10-38"><a href="#cb10-38" tabindex="-1"></a><span class="co">#&gt; # ℹ 1 more variable: tty &lt;chr&gt;</span></span></code></pre></div>
+<p>At this point, we have two useful study resources:</p>
+<ul>
+<li><code>glp1_products</code>, for data represented with RxCUIs (EHR
+prescribing data, often); and</li>
+<li><code>glp1_ndcs</code>, for data represented with NDCs (pharmacy
+fill data, often).</li>
+</ul>
+<p>Keeping both tables can be useful when the same medication definition
+is applied across multiple data sources.</p>
+</div>
+<div id="step-4-perform-a-few-quality-checks" class="section level2">
+<h2>Step 4: Perform a few quality checks</h2>
+<p>Medication-list construction should generally include some inspection
+of the final product and NDC sets. Even if you’re confident you’ve done
+everything right, RxNorm is occasionally imperfect and sometimes makes
+weird connections between ingredients and products, etc…</p>
+<p>For example, some basic QC might include a count the number of unique
+products and NDCs represented by each ingredient, to make sure these
+seem plausible:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>glp1_ndcs <span class="sc">|&gt;</span></span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>  <span class="fu">group_by</span>(ingredient_name) <span class="sc">|&gt;</span></span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>    <span class="at">n_products =</span> <span class="fu">n_distinct</span>(product_rxcui),</span>
+<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a>    <span class="at">n_ndcs =</span> <span class="fu">n_distinct</span>(ndc11, <span class="at">na.rm =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a>    <span class="at">.groups =</span> <span class="st">&quot;drop&quot;</span></span>
+<span id="cb11-7"><a href="#cb11-7" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb11-8"><a href="#cb11-8" tabindex="-1"></a>  <span class="fu">arrange</span>(ingredient_name)</span>
+<span id="cb11-9"><a href="#cb11-9" tabindex="-1"></a><span class="co">#&gt; # A tibble: 6 × 3</span></span>
+<span id="cb11-10"><a href="#cb11-10" tabindex="-1"></a><span class="co">#&gt;   ingredient_name n_products n_ndcs</span></span>
+<span id="cb11-11"><a href="#cb11-11" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;                &lt;int&gt;  &lt;int&gt;</span></span>
+<span id="cb11-12"><a href="#cb11-12" tabindex="-1"></a><span class="co">#&gt; 1 dulaglutide              4     19</span></span>
+<span id="cb11-13"><a href="#cb11-13" tabindex="-1"></a><span class="co">#&gt; 2 exenatide                5      7</span></span>
+<span id="cb11-14"><a href="#cb11-14" tabindex="-1"></a><span class="co">#&gt; 3 liraglutide              5     51</span></span>
+<span id="cb11-15"><a href="#cb11-15" tabindex="-1"></a><span class="co">#&gt; 4 lixisenatide             1      4</span></span>
+<span id="cb11-16"><a href="#cb11-16" tabindex="-1"></a><span class="co">#&gt; 5 semaglutide             23     53</span></span>
+<span id="cb11-17"><a href="#cb11-17" tabindex="-1"></a><span class="co">#&gt; 6 tirzepatide             48     94</span></span></code></pre></div>
+<p>We can also identify product concepts for which no active NDC was
+found:</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>glp1_products <span class="sc">|&gt;</span></span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>  <span class="fu">anti_join</span>(</span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a>    glp1_ndcs <span class="sc">|&gt;</span></span>
+<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a>      <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(ndc11)) <span class="sc">|&gt;</span></span>
+<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a>      <span class="fu">distinct</span>(product_rxcui),</span>
+<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a>    <span class="at">by =</span> <span class="st">&quot;product_rxcui&quot;</span></span>
+<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a>  ) <span class="sc">|&gt;</span></span>
+<span id="cb12-8"><a href="#cb12-8" tabindex="-1"></a>  <span class="fu">select</span>(ingredient_rxcui, product_rxcui, name, tty, n_ingredients) <span class="sc">|&gt;</span></span>
+<span id="cb12-9"><a href="#cb12-9" tabindex="-1"></a>  <span class="fu">arrange</span>(name)</span>
+<span id="cb12-10"><a href="#cb12-10" tabindex="-1"></a><span class="co">#&gt; # A tibble: 51 × 5</span></span>
+<span id="cb12-11"><a href="#cb12-11" tabindex="-1"></a><span class="co">#&gt;    ingredient_rxcui product_rxcui name                       tty   n_ingredients</span></span>
+<span id="cb12-12"><a href="#cb12-12" tabindex="-1"></a><span class="co">#&gt;    &lt;chr&gt;            &lt;chr&gt;         &lt;chr&gt;                      &lt;chr&gt;         &lt;int&gt;</span></span>
+<span id="cb12-13"><a href="#cb12-13" tabindex="-1"></a><span class="co">#&gt;  1 1991302          2619152       0.25 MG, 0.5 MG Dose 3 ML… SCD               1</span></span>
+<span id="cb12-14"><a href="#cb12-14" tabindex="-1"></a><span class="co">#&gt;  2 1534763          1534820       0.5 ML albiglutide 100 MG… SCD               1</span></span>
+<span id="cb12-15"><a href="#cb12-15" tabindex="-1"></a><span class="co">#&gt;  3 1534763          1534800       0.5 ML albiglutide 60 MG/… SCD               1</span></span>
+<span id="cb12-16"><a href="#cb12-16" tabindex="-1"></a><span class="co">#&gt;  4 1551291          1551295       0.5 ML dulaglutide 1.5 MG… SCD               1</span></span>
+<span id="cb12-17"><a href="#cb12-17" tabindex="-1"></a><span class="co">#&gt;  5 1551291          1551304       0.5 ML dulaglutide 3 MG/M… SCD               1</span></span>
+<span id="cb12-18"><a href="#cb12-18" tabindex="-1"></a><span class="co">#&gt;  6 1551291          2395777       0.5 ML dulaglutide 6 MG/M… SCD               1</span></span>
+<span id="cb12-19"><a href="#cb12-19" tabindex="-1"></a><span class="co">#&gt;  7 1551291          2395783       0.5 ML dulaglutide 9 MG/M… SCD               1</span></span>
+<span id="cb12-20"><a href="#cb12-20" tabindex="-1"></a><span class="co">#&gt;  8 1991302          2553501       0.5 ML semaglutide 0.5 MG… SCD               1</span></span>
+<span id="cb12-21"><a href="#cb12-21" tabindex="-1"></a><span class="co">#&gt;  9 1991302          2553601       0.5 ML semaglutide 1 MG/M… SCD               1</span></span>
+<span id="cb12-22"><a href="#cb12-22" tabindex="-1"></a><span class="co">#&gt; 10 1991302          2553802       0.5 ML semaglutide 2 MG/M… SCD               1</span></span>
+<span id="cb12-23"><a href="#cb12-23" tabindex="-1"></a><span class="co">#&gt; # ℹ 41 more rows</span></span></code></pre></div>
+<p>A product without an NDC is not necessarily an error. RxNorm includes
+concepts that do not have a direct current NDC mapping (sometimes no
+company is marketing a drug, etc…). The appropriate response depends on
+the identifiers available in the study data and the intended exposure
+definition.</p>
+</div>
+<div id="a-compact-alternative-with-search_drug" class="section level2">
+<h2>A compact alternative with <code>search_drug()</code></h2>
+<p>Once the underlying workflow is understood,
+<code>search_drug()</code> can provide a convenient shortcut. It
+combines ingredient resolution, product expansion, and optional NDC
 mapping.</p>
-<p>Suppose we want NDCs for the same ingredient list, and we want to
-include active, obsolete, and unspecified NDCs.</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="cf">if</span> (run_live) {</span>
-<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>  alt.glp1.ndcs <span class="ot">&lt;-</span> <span class="fu">search_drug</span>(</span>
-<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>    <span class="at">term =</span> glp1.names,</span>
-<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>    <span class="at">return =</span> <span class="st">&quot;ndc&quot;</span>,</span>
-<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>    <span class="at">concept_status =</span> <span class="st">&quot;active&quot;</span>,</span>
-<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a>    <span class="at">ndc_status =</span> <span class="fu">c</span>(<span class="st">&quot;ACTIVE&quot;</span>, <span class="st">&quot;OBSOLETE&quot;</span>, <span class="st">&quot;UNSPECIFIED&quot;</span>)</span>
-<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a>  )</span>
-<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a>} <span class="cf">else</span> {</span>
-<span id="cb8-9"><a href="#cb8-9" tabindex="-1"></a>  alt.glp1.ndcs <span class="ot">&lt;-</span> <span class="fu">read_rxref_example</span>(<span class="st">&quot;alt_glp1_ndc.rds&quot;</span>)</span>
-<span id="cb8-10"><a href="#cb8-10" tabindex="-1"></a>}</span>
-<span id="cb8-11"><a href="#cb8-11" tabindex="-1"></a></span>
-<span id="cb8-12"><a href="#cb8-12" tabindex="-1"></a>alt.glp1.ndcs <span class="sc">|&gt;</span></span>
-<span id="cb8-13"><a href="#cb8-13" tabindex="-1"></a>  <span class="fu">arrange</span>(ingredient_name, product_rxcui, ndc11) <span class="sc">|&gt;</span></span>
-<span id="cb8-14"><a href="#cb8-14" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">30</span>)</span>
-<span id="cb8-15"><a href="#cb8-15" tabindex="-1"></a><span class="co">#&gt; # A tibble: 30 × 7</span></span>
-<span id="cb8-16"><a href="#cb8-16" tabindex="-1"></a><span class="co">#&gt;    ingredient_rxcui ingredient_name product_rxcui product_name product_tty ndc11</span></span>
-<span id="cb8-17"><a href="#cb8-17" tabindex="-1"></a><span class="co">#&gt;    &lt;chr&gt;            &lt;chr&gt;           &lt;chr&gt;         &lt;chr&gt;        &lt;chr&gt;       &lt;chr&gt;</span></span>
-<span id="cb8-18"><a href="#cb8-18" tabindex="-1"></a><span class="co">#&gt;  1 1551291          dulaglutide     1551300       0.5 ML dula… SBD         0000…</span></span>
-<span id="cb8-19"><a href="#cb8-19" tabindex="-1"></a><span class="co">#&gt;  2 1551291          dulaglutide     1551300       0.5 ML dula… SBD         0000…</span></span>
-<span id="cb8-20"><a href="#cb8-20" tabindex="-1"></a><span class="co">#&gt;  3 1551291          dulaglutide     1551300       0.5 ML dula… SBD         0000…</span></span>
-<span id="cb8-21"><a href="#cb8-21" tabindex="-1"></a><span class="co">#&gt;  4 1551291          dulaglutide     1551300       0.5 ML dula… SBD         5009…</span></span>
-<span id="cb8-22"><a href="#cb8-22" tabindex="-1"></a><span class="co">#&gt;  5 1551291          dulaglutide     1551300       0.5 ML dula… SBD         5009…</span></span>
-<span id="cb8-23"><a href="#cb8-23" tabindex="-1"></a><span class="co">#&gt;  6 1551291          dulaglutide     1551306       0.5 ML dula… SBD         0000…</span></span>
-<span id="cb8-24"><a href="#cb8-24" tabindex="-1"></a><span class="co">#&gt;  7 1551291          dulaglutide     1551306       0.5 ML dula… SBD         0000…</span></span>
-<span id="cb8-25"><a href="#cb8-25" tabindex="-1"></a><span class="co">#&gt;  8 1551291          dulaglutide     1551306       0.5 ML dula… SBD         0000…</span></span>
-<span id="cb8-26"><a href="#cb8-26" tabindex="-1"></a><span class="co">#&gt;  9 1551291          dulaglutide     1551306       0.5 ML dula… SBD         5009…</span></span>
-<span id="cb8-27"><a href="#cb8-27" tabindex="-1"></a><span class="co">#&gt; 10 1551291          dulaglutide     1551306       0.5 ML dula… SBD         5009…</span></span>
-<span id="cb8-28"><a href="#cb8-28" tabindex="-1"></a><span class="co">#&gt; # ℹ 20 more rows</span></span>
-<span id="cb8-29"><a href="#cb8-29" tabindex="-1"></a><span class="co">#&gt; # ℹ 1 more variable: ndc_status &lt;chr&gt;</span></span></code></pre></div>
-<p>Here, <code>concept_status</code> controls whether active or
-historical RxNorm concepts are considered. The <code>ndc_status</code>
-argument controls which NDC status categories are returned.</p>
-<p>For example, to include historical RxNorm concepts and broader NDC
-status categories, use:</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="fu">search_drug</span>(</span>
-<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>  <span class="at">term =</span> glp1.names,</span>
-<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;ndc&quot;</span>,</span>
-<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active_and_historical&quot;</span>,</span>
-<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>  <span class="at">ndc_status =</span> <span class="fu">c</span>(<span class="st">&quot;ACTIVE&quot;</span>, <span class="st">&quot;OBSOLETE&quot;</span>, <span class="st">&quot;UNSPECIFIED&quot;</span>)</span>
-<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a>)</span></code></pre></div>
-<p>This can be useful for studies spanning older calendar periods, but
-users should carefully inspect the resulting concepts and NDCs before
-finalizing an exposure definition.</p>
+<p>For the same current-concept/current-NDC definition used above:</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>glp1_ndcs_shortcut <span class="ot">&lt;-</span> <span class="fu">search_drug</span>(</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>  <span class="at">term =</span> glp1_names,</span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;ndc&quot;</span>,</span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a>  <span class="at">ndc_status =</span> <span class="st">&quot;ACTIVE&quot;</span>,</span>
+<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active&quot;</span></span>
+<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a>)</span>
+<span id="cb13-7"><a href="#cb13-7" tabindex="-1"></a></span>
+<span id="cb13-8"><a href="#cb13-8" tabindex="-1"></a>glp1_ndcs_shortcut</span></code></pre></div>
+<pre><code>#&gt; # A tibble: 30 × 4
+#&gt;    ingredient_rxcui product_rxcui ndc11       ndc_status
+#&gt;    &lt;chr&gt;            &lt;chr&gt;         &lt;chr&gt;       &lt;chr&gt;     
+#&gt;  1 1551291          1551300       00002143301 ACTIVE    
+#&gt;  2 1551291          1551300       00002143361 ACTIVE    
+#&gt;  3 1551291          1551300       00002143380 ACTIVE    
+#&gt;  4 1551291          1551300       50090348400 ACTIVE    
+#&gt;  5 1551291          1551300       50090645300 ACTIVE    
+#&gt;  6 1551291          1551306       00002143401 ACTIVE    
+#&gt;  7 1551291          1551306       00002143461 ACTIVE    
+#&gt;  8 1551291          1551306       00002143480 ACTIVE    
+#&gt;  9 1551291          1551306       50090348300 ACTIVE    
+#&gt; 10 1551291          1551306       50090645600 ACTIVE    
+#&gt; # ℹ 20 more rows</code></pre>
+<p>The shortcut is useful when the desired medication definition matches
+the standard workflow. The explicit approach is preferable when users
+need to inspect intermediate results, modify the product set, apply
+study-specific exclusions, or document exactly how the final medication
+definition was developed.</p>
 </div>
-<div id="comparing-the-two-approaches" class="section level2">
-<h2>Comparing the two approaches</h2>
-<p>The step-by-step approach is more verbose, but it makes each decision
-explicit:</p>
-<ol style="list-style-type: decimal">
-<li>identify ingredient RxCUIs;</li>
-<li>expand ingredients to product concepts;</li>
-<li>decide whether to include combination products;</li>
-<li>decide whether to include active concepts only or active and
-historical concepts;</li>
-<li>map product RxCUIs to NDCs.</li>
-</ol>
-<p>The <code>search_drug()</code> approach is more compact and is useful
-for common workflows where users want a product list or NDC list from
-one or more drug names.</p>
-<p>To compare the NDCs from the step-by-step workflow against the
-compact workflow:</p>
-<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>glp1.ndcs <span class="sc">|&gt;</span></span>
-<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(ndc11)) <span class="sc">|&gt;</span></span>
-<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a>  <span class="fu">arrange</span>(ingredient_name, product_rxcui, ndc11) <span class="sc">|&gt;</span></span>
-<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a>  <span class="fu">head</span>(<span class="dv">30</span>)</span>
-<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="co">#&gt; # A tibble: 30 × 7</span></span>
-<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="co">#&gt;    ingredient_rxcui ingredient_name product_rxcui ndc11   ndc_status name  tty  </span></span>
-<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a><span class="co">#&gt;    &lt;chr&gt;            &lt;chr&gt;           &lt;chr&gt;         &lt;chr&gt;   &lt;chr&gt;      &lt;chr&gt; &lt;chr&gt;</span></span>
-<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a><span class="co">#&gt;  1 1551291          dulaglutide     1551300       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a><span class="co">#&gt;  2 1551291          dulaglutide     1551300       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-10"><a href="#cb10-10" tabindex="-1"></a><span class="co">#&gt;  3 1551291          dulaglutide     1551300       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-11"><a href="#cb10-11" tabindex="-1"></a><span class="co">#&gt;  4 1551291          dulaglutide     1551300       500903… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-12"><a href="#cb10-12" tabindex="-1"></a><span class="co">#&gt;  5 1551291          dulaglutide     1551300       500906… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-13"><a href="#cb10-13" tabindex="-1"></a><span class="co">#&gt;  6 1551291          dulaglutide     1551306       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-14"><a href="#cb10-14" tabindex="-1"></a><span class="co">#&gt;  7 1551291          dulaglutide     1551306       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-15"><a href="#cb10-15" tabindex="-1"></a><span class="co">#&gt;  8 1551291          dulaglutide     1551306       000021… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-16"><a href="#cb10-16" tabindex="-1"></a><span class="co">#&gt;  9 1551291          dulaglutide     1551306       500903… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-17"><a href="#cb10-17" tabindex="-1"></a><span class="co">#&gt; 10 1551291          dulaglutide     1551306       500906… ACTIVE     0.5 … SBD  </span></span>
-<span id="cb10-18"><a href="#cb10-18" tabindex="-1"></a><span class="co">#&gt; # ℹ 20 more rows</span></span></code></pre></div>
+<div id="adapting-the-workflow" class="section level2">
+<h2>Adapting the workflow</h2>
+<p>The choices above define one particular medication list, i.e.,
+GLP1-RAs. Other studies may need a different product universe and
+different needs.</p>
+<div id="exclude-fixed-dose-combination-products" class="section level3">
+<h3>Exclude fixed-dose combination products</h3>
+<p>If the study should include only single-ingredient products, set
+<code>include_combos = FALSE</code> during product expansion:</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>glp1_products_single <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>  glp1_ingredients<span class="sc">$</span>ingredient_rxcui,</span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a>  <span class="at">ttys =</span> <span class="fu">product_ttys</span>(<span class="st">&quot;default&quot;</span>),</span>
+<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a>  <span class="at">include_combos =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb15-5"><a href="#cb15-5" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active&quot;</span></span>
+<span id="cb15-6"><a href="#cb15-6" tabindex="-1"></a>)</span></code></pre></div>
+<p>Alternatively, you might retain combination products initially,
+inspect them, and apply more specific study-defined exclusions before
+mapping to NDCs.</p>
 </div>
-<div id="choosing-active-versus-historical-concepts" class="section level2">
-<h2>Choosing active versus historical concepts</h2>
-<p>For many current medication lists,
-<code>concept_status = &quot;active&quot;</code> is a good default. This limits
-the workflow to active RxNorm concepts.</p>
-<p>Historical concepts may be appropriate when:</p>
+<div id="use-a-broader-set-of-product-related-ttys" class="section level3">
+<h3>Use a broader set of product-related TTYs</h3>
+<p>The default TTY set is intentionally focused on product concepts that
+commonly map to NDCs. A broader product-related set is available when
+the research question requires it:</p>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a>glp1_products_extended <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
+<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a>  glp1_ingredients<span class="sc">$</span>ingredient_rxcui,</span>
+<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a>  <span class="at">ttys =</span> <span class="fu">product_ttys</span>(<span class="st">&quot;extended_product&quot;</span>),</span>
+<span id="cb16-4"><a href="#cb16-4" tabindex="-1"></a>  <span class="at">include_combos =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb16-5"><a href="#cb16-5" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active&quot;</span></span>
+<span id="cb16-6"><a href="#cb16-6" tabindex="-1"></a>)</span></code></pre></div>
+<p>Broader TTY sets can be useful for some RxCUI-based searches, but
+note that not all of the additional concept types will map directly to
+NDCs.</p>
+</div>
+<div id="include-historical-rxnorm-concepts-and-ndc-associations" class="section level3">
+<h3>Include historical RxNorm concepts and NDC associations</h3>
+<p>Historical RxNorm concepts and historical NDC associations are
+related but distinct choices.</p>
+<p>To include historical RxNorm product concepts, use
+<code>concept_status = &quot;active_and_historical&quot;</code>:</p>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a>glp1_products_historical <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
+<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a>  glp1_ingredients<span class="sc">$</span>ingredient_rxcui,</span>
+<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a>  <span class="at">ttys =</span> <span class="fu">product_ttys</span>(<span class="st">&quot;default&quot;</span>),</span>
+<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a>  <span class="at">include_combos =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb17-5"><a href="#cb17-5" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active_and_historical&quot;</span></span>
+<span id="cb17-6"><a href="#cb17-6" tabindex="-1"></a>)</span></code></pre></div>
+<p>To retrieve historical NDC associations for those products, use the
+<code>history</code> argument in <code>map_rxcui_to_ndc()</code>:</p>
+<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a>glp1_ndcs_historical <span class="ot">&lt;-</span> <span class="fu">map_rxcui_to_ndc</span>(</span>
+<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a>  <span class="fu">unique</span>(glp1_products_historical<span class="sc">$</span>product_rxcui),</span>
+<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a>  <span class="at">history =</span> <span class="st">&quot;all&quot;</span></span>
+<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a>)</span></code></pre></div>
+<p>The distinction is important:</p>
 <ul>
-<li>the study period includes older calendar years;</li>
-<li>medication exposure is being reconstructed from historical
-claims;</li>
-<li>users need to capture products that may no longer be active in
-RxNorm;</li>
-<li>obsolete NDCs are intentionally included.</li>
+<li><code>concept_status</code> determines whether the product search
+includes historical RxNorm concepts.</li>
+<li><code>history</code> determines whether RxCUI-to-NDC mapping uses
+current or historical NDC associations.</li>
+<li><code>status</code> filters NDCs after those associations have been
+retrieved.</li>
 </ul>
-<p>However, active and historical RxNorm concepts should not be confused
-with NDC status. These are separate choices:</p>
-<ul>
-<li><code>concept_status</code> controls which RxNorm concepts are
-considered.</li>
-<li><code>ndc_status</code> controls which NDC status categories are
-returned.</li>
-</ul>
-<p>For example:</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a><span class="fu">search_drug</span>(</span>
-<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>  <span class="at">term =</span> <span class="st">&quot;semaglutide&quot;</span>,</span>
-<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;ndc&quot;</span>,</span>
-<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active_and_historical&quot;</span>,</span>
-<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a>  <span class="at">ndc_status =</span> <span class="fu">c</span>(<span class="st">&quot;ACTIVE&quot;</span>, <span class="st">&quot;OBSOLETE&quot;</span>, <span class="st">&quot;UNSPECIFIED&quot;</span>)</span>
-<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a>)</span></code></pre></div>
+<p>For example, <code>history = &quot;all&quot;, status = &quot;OBSOLETE&quot;</code>
+requests historical NDC associations and then retains NDCs currently
+reported as obsolete.</p>
+<p><code>search_drug()</code> is convenient for current medication-list
+construction, but it does not currently expose the NDC
+<code>history</code> argument. For studies that require historical NDC
+associations, the explicit <code>products_for_ingredients()</code> plus
+<code>map_rxcui_to_ndc()</code> workflow provides the necessary
+control.</p>
 </div>
-<div id="practical-considerations" class="section level2">
-<h2>Practical considerations</h2>
-<p>Medication list construction often requires study-specific decisions.
-Before using the resulting list in an analysis, users should
+</div>
+<div id="finalizing-the-medication-definition" class="section level2">
+<h2>Finalizing the medication definition</h2>
+<p>Before using a medication list in an analysis, users should
 consider:</p>
 <ul>
-<li>whether to include fixed-dose combination products;</li>
-<li>whether to include branded products, clinical products, packs, or
-all product-related TTYs;</li>
-<li>whether the study period requires historical RxNorm concepts;</li>
-<li>whether active NDCs only are sufficient, or obsolete/unspecified
-NDCs should also be included;</li>
+<li>whether the ingredient list reflects the intended clinical
+definition;</li>
+<li>whether fixed-dose combination products should be included;</li>
+<li>whether the default product TTYs are sufficient;</li>
 <li>whether route, dose form, or strength restrictions are needed;</li>
-<li>whether the final list should be reviewed clinically.</li>
+<li>whether the study period requires historical RxNorm concepts or
+historical NDC associations; and</li>
+<li>whether the final product and NDC lists should undergo clinical
+review.</li>
 </ul>
-<p>For strict reproducibility, users should save the final product list,
-NDC list, and package/API versions used to construct the medication
-exposure definition.</p>
+<p>For reproducible research, save the final medication tables used in
+the analysis rather than rebuilding them each time the analysis is run.
+It is also useful to record the <code>rxref</code> version and the date
+on which the medication definition was generated.</p>
 </div>
 
 

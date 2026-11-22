@@ -28,13 +28,14 @@ and \code{\link[=get_va]{get_va()}}.
 \code{\link[=filter_products_by_route]{filter_products_by_route()}}.
 }
 
-Configure package behavior with \code{\link[=rxref_conf]{rxref_conf()}}.
+Configure package behavior with \code{\link[=rxref_conf]{rxref_conf()}} and manage memoised API
+response caching with \code{\link[=rxref_cache_info]{rxref_cache_info()}} and \code{\link[=rxref_cache_clear]{rxref_cache_clear()}}.
 }
 \seealso{
 Useful links:
 \itemize{
-  \item \url{https://github.com/ssmithm/rxref}
   \item \url{https://www.stevenmsmith.org/rxref/}
+  \item \url{https://github.com/ssmithm/rxref}
   \item Report bugs at \url{https://github.com/ssmithm/rxref/issues}
 }
 

@@ -10,7 +10,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 
-<meta name="author" content="rxref authors" />
+<meta name="author" content="Steven Smith" />
 
 
 <title>rxref: Getting started</title>
@@ -339,265 +339,324 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 
 <h1 class="title toc-ignore">rxref: Getting started</h1>
-<h4 class="author">rxref authors</h4>
+<h4 class="author">Steven Smith</h4>
 
 
 
 <div id="overview" class="section level2">
 <h2>Overview</h2>
-<p><code>rxref</code> provides tidy, vectorized helpers for working with
-drug identifiers and metadata from the RxNorm and RxClass APIs. It is
-designed for workflows that need to resolve drug names, RxCUIs, and
-NDCs; retrieve RxNorm concept metadata; expand ingredients to product
-concepts; map products to NDCs; and build medication lists for
-pharmacoepidemiologic or health services research.</p>
-<p>Common tasks include:</p>
-<ul>
-<li>resolving messy drug names or NDCs to RxCUIs;</li>
-<li>retrieving RxNorm concept properties;</li>
-<li>mapping NDCs to RxCUIs, or RxCUIs to NDCs;</li>
-<li>finding ingredients and related product concepts;</li>
-<li>creating route-specific product or NDC lists;</li>
-<li>optionally including historical RxNorm concepts when studying older
-calendar periods.</li>
-</ul>
-<p>The examples below are not evaluated when the vignette is built,
-because they query live APIs. You can run them interactively after
-installing rxref.</p>
+<p><code>rxref</code> provides tidy, vectorized tools for working with
+drug identifiers and metadata from the RxNorm and RxClass APIs (part of
+the <a href="https://www.nlm.nih.gov/research/umls/index.html">Unified
+Medical Language System</a> maintained by the U.S. National Library of
+Medicine. It is designed for workflows that need to resolve drug names
+and identifiers, inspect <a href="https://www.nlm.nih.gov/research/umls/rxnorm/overview.html">RxNorm
+concepts</a>, expand ingredients to product concepts, map between RxNorm
+Concept Unique Identifiers (RxCUIs) and National Drug Codes (NDCs),
+retrieve clinical product attributes, and query drug-class
+information.</p>
+<p>A common medication-list workflow looks like this:</p>
+<ol style="list-style-type: decimal">
+<li>resolve a drug name or identifier to an RxCUI;</li>
+<li>identify the ingredient concept or concepts of interest;</li>
+<li>expand ingredients to RxNorm product concepts;</li>
+<li>refine the product set using term type, route, combination-product
+status, or other clinical attributes;</li>
+<li>map the final product concepts to NDCs when needed; and</li>
+<li>save the resulting medication definition for reproducible downstream
+use.</li>
+</ol>
+<p>The examples below query live RxNorm or RxClass APIs and therefore
+are not evaluated when this vignette is built. You can run them
+interactively after installing <code>rxref</code>.</p>
 </div>
 <div id="installation" class="section level2">
 <h2>Installation</h2>
 <p>Install the stable version of <code>rxref</code> from CRAN:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="co"># Install from CRAN</span></span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="co"># install.packages(&quot;rxref&quot;)</span></span></code></pre></div>
-<p>Or the development version:</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">install.packages</span>(<span class="st">&quot;rxref&quot;</span>)</span></code></pre></div>
+<p>Or install the development version from GitHub:</p>
 <div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="co"># install.packages(&quot;pak&quot;)</span></span>
 <span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="co"># pak::pak(&quot;ssmithm/rxref&quot;)</span></span></code></pre></div>
-<p>Then load the package (the vignette will also use dplyr).</p>
+<p>Then load <code>rxref</code>. The examples below also use
+<code>dplyr</code> for data manipulation.</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="fu">library</span>(rxref)</span>
 <span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a><span class="fu">library</span>(dplyr)</span></code></pre></div>
 </div>
-<div id="resolve-messy-inputs-to-rxcuis" class="section level2">
-<h2>Resolve messy inputs to RxCUIs</h2>
-<p>The <code>resolve()</code> function accepts common drug identifiers,
-including free-text drug names, NDCs, and RxCUIs. This is often the
-first step when working with real-world medication data.</p>
+<div id="resolve-drug-names-and-identifiers" class="section level2">
+<h2>Resolve drug names and identifiers</h2>
+<p><code>resolve()</code> accepts free-text drug names, NDCs, and
+RxCUIs. With the default <code>type = &quot;auto&quot;</code>, <code>rxref</code>
+infers the input type and returns the corresponding RxNorm concept
+information.</p>
 <div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="fu">resolve</span>(<span class="fu">c</span>(</span>
 <span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>  <span class="st">&quot;metformin 500 mg tablet&quot;</span>,</span>
 <span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>  <span class="st">&quot;00093-1048-01&quot;</span>,</span>
-<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>  <span class="st">&quot;8610&quot;</span></span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>  <span class="st">&quot;860975&quot;</span></span>
 <span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>))</span></code></pre></div>
-<p>The returned object includes the original input, the resolved RxCUI,
-and available concept information.</p>
+<p>This is useful when medication data arrive in mixed or imperfect
+formats and you first need to determine which RxNorm concepts they
+represent.</p>
 </div>
-<div id="retrieve-properties-for-rxcuis" class="section level2">
-<h2>Retrieve properties for RxCUIs</h2>
+<div id="inspect-rxnorm-concepts" class="section level2">
+<h2>Inspect RxNorm concepts</h2>
 <p>Once you have one or more RxCUIs, use <code>get_properties()</code>
-to retrieve RxNorm concept metadata. This is useful when you want to
-inspect concept names, term types, suppress status, or other basic
-RxNorm properties.</p>
+to retrieve core RxNorm metadata such as the preferred concept name,
+term type (TTY), suppress flag, and UMLS Concept Unique Identifier
+(CUI).</p>
 <div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>ids <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;860975&quot;</span>, <span class="st">&quot;860976&quot;</span>)</span>
 <span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a></span>
 <span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a><span class="fu">get_properties</span>(ids)</span></code></pre></div>
+<p>Understanding the TTY is often important because RxNorm distinguishes
+ingredients, clinical drugs, branded drugs, packs, and several other
+concept types. Only some of these are prescribable products, as
+discussed below.</p>
 </div>
-<div id="map-ndcs-and-rxcuis" class="section level2">
-<h2>Map NDCs and RxCUIs</h2>
-<p><code>rxref</code> includes helpers for mapping between NDCs and
-RxCUIs.</p>
-<p>To map NDCs to RxCUIs:</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="fu">map_ndc_to_rxcui</span>(<span class="fu">c</span>(</span>
-<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>  <span class="st">&quot;00093-1048-01&quot;</span>,</span>
-<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>  <span class="st">&quot;00093-1048-10&quot;</span></span>
-<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>))</span></code></pre></div>
-<p>To map an RxCUI to NDCs:</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="fu">map_rxcui_to_ndc</span>(<span class="st">&quot;860975&quot;</span>)</span></code></pre></div>
-<p>You can optionally filter NDC mappings by NDC status:</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="fu">map_rxcui_to_ndc</span>(<span class="st">&quot;860975&quot;</span>, <span class="at">status =</span> <span class="st">&quot;ACTIVE&quot;</span>)</span></code></pre></div>
-<p>NDC status and RxNorm concept status are related but distinct. NDC
-status refers to whether an NDC is active, obsolete, or otherwise
-categorized by RxNav. RxNorm concept status refers to whether the RxNorm
-concept itself is active or historical.</p>
-</div>
-<div id="find-ingredients" class="section level2">
-<h2>Find ingredients</h2>
-<p>The <code>find_ingredients()</code> function helps identify
-ingredient-level RxCUIs from approximate drug names.</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="fu">find_ingredients</span>(<span class="fu">c</span>(<span class="st">&quot;metformin&quot;</span>, <span class="st">&quot;semaglutide&quot;</span>, <span class="st">&quot;lisinopril&quot;</span>))</span></code></pre></div>
-<p>For many medication list workflows, users first identify a set of
-ingredient RxCUIs and then expand those ingredients to product
-concepts.</p>
-<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>ingredients <span class="ot">&lt;-</span> <span class="fu">find_ingredients</span>(<span class="fu">c</span>(<span class="st">&quot;metformin&quot;</span>, <span class="st">&quot;semaglutide&quot;</span>)) <span class="sc">|&gt;</span></span>
-<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a>  <span class="fu">filter</span>(tty <span class="sc">==</span> <span class="st">&quot;IN&quot;</span>) <span class="sc">|&gt;</span></span>
-<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a>  <span class="fu">distinct</span>(</span>
-<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a>    <span class="at">ingredient_rxcui =</span> rxcui,</span>
-<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a>    <span class="at">ingredient_name =</span> name</span>
-<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a>  )</span>
-<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a></span>
-<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a>ingredients</span></code></pre></div>
+<div id="identify-ingredient-concepts" class="section level2">
+<h2>Identify ingredient concepts</h2>
+<p>For medication-list construction, the next step is often to identify
+the ingredient-level RxCUIs corresponding to one or more drug names.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a><span class="fu">find_ingredients</span>(<span class="fu">c</span>(<span class="st">&quot;metformin&quot;</span>, <span class="st">&quot;semaglutide&quot;</span>, <span class="st">&quot;lisinopril&quot;</span>))</span></code></pre></div>
+<p><code>find_ingredients()</code> returns ingredient (<code>IN</code>)
+and, when available, precise ingredient (<code>PIN</code>) concepts. A
+common pattern is to retain the base ingredient concepts before
+expanding them to products.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>ingredients <span class="ot">&lt;-</span> <span class="fu">find_ingredients</span>(<span class="fu">c</span>(<span class="st">&quot;metformin&quot;</span>, <span class="st">&quot;semaglutide&quot;</span>)) <span class="sc">|&gt;</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>  <span class="fu">filter</span>(tty <span class="sc">==</span> <span class="st">&quot;IN&quot;</span>) <span class="sc">|&gt;</span></span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>  <span class="fu">distinct</span>(</span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>    <span class="at">ingredient_rxcui =</span> rxcui,</span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>    <span class="at">ingredient_name =</span> name</span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>  )</span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a>ingredients</span></code></pre></div>
 </div>
 <div id="expand-ingredients-to-product-concepts" class="section level2">
 <h2>Expand ingredients to product concepts</h2>
-<p>Use <code>products_for_ingredients()</code> to identify product
-concepts associated with one or more ingredient RxCUIs.</p>
-<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>products <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
+<p>Use <code>products_for_ingredients()</code> to identify RxNorm
+product concepts that contain the selected ingredients.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>products <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>  ingredients<span class="sc">$</span>ingredient_rxcui</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>)</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a></span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>products</span></code></pre></div>
+<p>By default, <code>rxref</code> uses a product-focused set of TTYs
+corresponding to semantic clinical drugs, semantic branded drugs,
+generic packs, and branded packs. These are the concept types most
+likely to be useful when the ultimate goal is NDC mapping.</p>
+<p>You can inspect the available predefined TTY sets with:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="fu">product_ttys</span>(<span class="st">&quot;default&quot;</span>)</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a><span class="fu">product_ttys</span>(<span class="st">&quot;extended_product&quot;</span>)</span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a><span class="fu">product_ttys</span>(<span class="st">&quot;extended&quot;</span>)</span></code></pre></div>
+<p>For more detail about individual RxNorm term types, use:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a><span class="fu">tty_catalogue</span>()</span></code></pre></div>
+<p>A broader TTY set can be supplied explicitly when the study question
+requires additional product-related concepts:</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>products_extended <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
 <span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>  ingredients<span class="sc">$</span>ingredient_rxcui,</span>
-<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active&quot;</span></span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>  <span class="at">ttys =</span> <span class="fu">product_ttys</span>(<span class="st">&quot;extended_product&quot;</span>)</span>
 <span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>)</span>
 <span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a></span>
-<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a>products</span></code></pre></div>
-<p>By default, most workflows should focus on active RxNorm concepts.
-For studies that span older calendar periods, you may want to include
-<em>historical</em> concepts as well.</p>
-<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>products_historical <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
-<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>  ingredients<span class="sc">$</span>ingredient_rxcui,</span>
-<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active_and_historical&quot;</span></span>
-<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a>)</span>
-<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a></span>
-<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a>products_historical</span></code></pre></div>
-<p>Historical concepts can be useful when reconstructing medication
-exposure during older study periods. However, some historical concepts
-may have less complete clinical attribute information than active
-concepts, so users should review route, dose form, and ingredient
-information carefully when using historical concepts.</p>
+<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a>products_extended</span></code></pre></div>
+<p>The narrowest useful product definition is often preferable. Broader
+TTY sets can capture additional structural or grouping concepts, but
+many of these do not map directly to NDCs.</p>
 </div>
-<div id="choose-product-term-types" class="section level2">
-<h2>Choose product term types</h2>
-<p>RxNorm includes several term types, or TTYs, for clinical drugs,
-branded drugs, packs, and other related concepts. <code>rxref</code>
-provides helpers for common product-focused TTY sets.</p>
-<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="fu">product_ttys</span>(<span class="st">&quot;default&quot;</span>)</span>
-<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a><span class="fu">product_ttys</span>(<span class="st">&quot;extended_product&quot;</span>)</span>
-<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a><span class="fu">product_ttys</span>(<span class="st">&quot;extended&quot;</span>)</span></code></pre></div>
-<p>For example, you can request an expanded set of product concepts:</p>
-<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>products_extended <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
-<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>  ingredients<span class="sc">$</span>ingredient_rxcui,</span>
-<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a>  <span class="at">ttys =</span> <span class="fu">product_ttys</span>(<span class="st">&quot;extended_product&quot;</span>),</span>
-<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active&quot;</span></span>
-<span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a>)</span>
-<span id="cb14-6"><a href="#cb14-6" tabindex="-1"></a></span>
-<span id="cb14-7"><a href="#cb14-7" tabindex="-1"></a>products_extended</span></code></pre></div>
-<p>The appropriate TTY set depends on the study question. A narrower
-product set may be preferable for simple ingredient-to-product
-workflows, while an extended set may be useful when users want to
-capture additional product or pack concepts. More information on TTYs
-can be found by running <code>tty_catalogue()</code>.</p>
+<div id="refine-products-using-clinical-attributes" class="section level2">
+<h2>Refine products using clinical attributes</h2>
+<p><code>get_clinical_attributes()</code> adds clinically useful
+information such as strength, dose form, route, dose-form group,
+brand/generic status, and ingredient count.</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>attrs <span class="ot">&lt;-</span> <span class="fu">get_clinical_attributes</span>(products<span class="sc">$</span>product_rxcui)</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a></span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a>attrs</span></code></pre></div>
+<p>For example, you can inspect the routes and dose-form groups
+represented in a product set:</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a>attrs <span class="sc">|&gt;</span></span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>  <span class="fu">count</span>(route, dose_form_group, <span class="at">sort =</span> <span class="cn">TRUE</span>)</span></code></pre></div>
+<p>Or identify combination products:</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>attrs <span class="sc">|&gt;</span></span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a>  <span class="fu">filter</span>(ingredient_count <span class="sc">&gt;</span> <span class="dv">1</span>)</span></code></pre></div>
+<p>Clinical attributes are derived from RxNorm concept information,
+including some parsing of RxNorm names and dose-form metadata. They are
+useful for medication-list construction, but study-specific product
+definitions should still be reviewed before final use.</p>
+<div id="filter-products-by-route" class="section level3">
+<h3>Filter products by route</h3>
+<p>When only one route is relevant,
+<code>filter_products_by_route()</code> provides a convenient way to
+retain products matching that route.</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>oral_products <span class="ot">&lt;-</span> products <span class="sc">|&gt;</span></span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>  <span class="fu">filter_products_by_route</span>(<span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span>)</span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a></span>
+<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a>oral_products</span></code></pre></div>
+<p>Route filtering can also be requested directly during product
+expansion:</p>
+<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a>oral_products <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
+<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a>  ingredients<span class="sc">$</span>ingredient_rxcui,</span>
+<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a>  <span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span></span>
+<span id="cb16-4"><a href="#cb16-4" tabindex="-1"></a>)</span></code></pre></div>
+<p>For more involved medication definitions, it is often useful to
+inspect the unfiltered product set first and then apply route
+restrictions explicitly.</p>
 </div>
-<div id="search-for-drugs-in-one-step" class="section level2">
-<h2>Search for drugs in one step</h2>
-<p>For many common workflows, <code>search_drug()</code> provides a
-compact interface that combines ingredient search, product expansion,
-route filtering, and optional NDC mapping.</p>
-<p>For example, to search for oral metformin products:</p>
-<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a><span class="fu">search_drug</span>(</span>
-<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a>  <span class="at">term =</span> <span class="st">&quot;metformin&quot;</span>,</span>
-<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;product&quot;</span>,</span>
-<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a>  <span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span></span>
-<span id="cb15-5"><a href="#cb15-5" tabindex="-1"></a>)</span></code></pre></div>
-<p>To return NDCs instead of product concepts:</p>
-<div class="sourceCode" id="cb16"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" tabindex="-1"></a><span class="fu">search_drug</span>(</span>
-<span id="cb16-2"><a href="#cb16-2" tabindex="-1"></a>  <span class="at">term =</span> <span class="st">&quot;metformin&quot;</span>,</span>
-<span id="cb16-3"><a href="#cb16-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;ndc&quot;</span>,</span>
-<span id="cb16-4"><a href="#cb16-4" tabindex="-1"></a>  <span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span>,</span>
-<span id="cb16-5"><a href="#cb16-5" tabindex="-1"></a>  <span class="at">ndc_status =</span> <span class="st">&quot;ACTIVE&quot;</span></span>
-<span id="cb16-6"><a href="#cb16-6" tabindex="-1"></a>)</span></code></pre></div>
-<p>To return both product concepts and NDCs:</p>
-<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a><span class="fu">search_drug</span>(</span>
-<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a>  <span class="at">term =</span> <span class="st">&quot;metformin&quot;</span>,</span>
-<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;both&quot;</span>,</span>
-<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a>  <span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span>,</span>
-<span id="cb17-5"><a href="#cb17-5" tabindex="-1"></a>  <span class="at">ndc_status =</span> <span class="st">&quot;ACTIVE&quot;</span></span>
-<span id="cb17-6"><a href="#cb17-6" tabindex="-1"></a>)</span></code></pre></div>
-<p>For historical studies, you can include historical RxNorm concepts
-and broader NDC status categories:</p>
-<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a><span class="fu">search_drug</span>(</span>
-<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a>  <span class="at">term =</span> <span class="st">&quot;metformin&quot;</span>,</span>
-<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;ndc&quot;</span>,</span>
-<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a>  <span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span>,</span>
-<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active_and_historical&quot;</span>,</span>
-<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a>  <span class="at">ndc_status =</span> <span class="fu">c</span>(<span class="st">&quot;ACTIVE&quot;</span>, <span class="st">&quot;OBSOLETE&quot;</span>, <span class="st">&quot;UNSPECIFIED&quot;</span>)</span>
-<span id="cb18-7"><a href="#cb18-7" tabindex="-1"></a>)</span></code></pre></div>
-<p>Here, <code>concept_status</code> controls whether active or
-historical RxNorm concepts are considered. The <code>ndc_status</code>
-argument controls which NDC status categories are returned.</p>
 </div>
-<div id="retrieve-clinical-attributes" class="section level2">
-<h2>Retrieve clinical attributes</h2>
-<p>Some workflows require route, dose form, strength, or
-ingredient-count information. The <code>get_clinical_attributes()</code>
-function retrieves product-level clinical attributes for RxCUIs.</p>
-<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a>attrs <span class="ot">&lt;-</span> <span class="fu">get_clinical_attributes</span>(products<span class="sc">$</span>product_rxcui)</span>
-<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a></span>
-<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a>attrs</span></code></pre></div>
-<p>These attributes can be useful for route-specific medication
-lists:</p>
-<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a>attrs <span class="sc">|&gt;</span></span>
-<span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a>  <span class="fu">count</span>(routes, dose_form_groups, <span class="at">sort =</span> <span class="cn">TRUE</span>)</span></code></pre></div>
-<p>Combination products may include more than one ingredient. Depending
-on the workflow, users may want to exclude fixed-dose combinations,
-retain them, or inspect them separately.</p>
-<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>attrs <span class="sc">|&gt;</span></span>
-<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a>  <span class="fu">filter</span>(n_ingredients <span class="sc">&gt;</span> <span class="dv">1</span>)</span></code></pre></div>
+<div id="map-between-rxcuis-and-ndcs" class="section level2">
+<h2>Map between RxCUIs and NDCs</h2>
+<p><code>rxref</code> provides helpers for mapping in both directions
+between NDCs and RxCUIs.</p>
+<p>To map NDCs to RxCUIs:</p>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a><span class="fu">map_ndc_to_rxcui</span>(<span class="fu">c</span>(</span>
+<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a>  <span class="st">&quot;00093-1048-01&quot;</span>,</span>
+<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a>  <span class="st">&quot;00093-1048-10&quot;</span></span>
+<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a>))</span></code></pre></div>
+<p>To map product RxCUIs to currently active NDC associations:</p>
+<div class="sourceCode" id="cb18"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" tabindex="-1"></a>ndcs <span class="ot">&lt;-</span> <span class="fu">map_rxcui_to_ndc</span>(</span>
+<span id="cb18-2"><a href="#cb18-2" tabindex="-1"></a>  oral_products<span class="sc">$</span>product_rxcui,</span>
+<span id="cb18-3"><a href="#cb18-3" tabindex="-1"></a>  <span class="at">status =</span> <span class="st">&quot;ACTIVE&quot;</span></span>
+<span id="cb18-4"><a href="#cb18-4" tabindex="-1"></a>)</span>
+<span id="cb18-5"><a href="#cb18-5" tabindex="-1"></a></span>
+<span id="cb18-6"><a href="#cb18-6" tabindex="-1"></a>ndcs</span></code></pre></div>
+<p>Because multiple NDCs may correspond to the same RxNorm product
+concept, NDC mapping commonly increases the number of rows
+substantially.</p>
 </div>
-<div id="build-route-specific-lists" class="section level2">
-<h2>Build route-specific lists</h2>
-<p>The <code>filter_products_by_route()</code> helper can be used after
-product expansion to retain products matching a specified route.</p>
-<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>oral_products <span class="ot">&lt;-</span> products <span class="sc">|&gt;</span></span>
-<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a>  <span class="fu">filter_products_by_route</span>(<span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span>)</span>
-<span id="cb22-3"><a href="#cb22-3" tabindex="-1"></a></span>
-<span id="cb22-4"><a href="#cb22-4" tabindex="-1"></a>oral_products</span></code></pre></div>
-<p>Route filtering relies on available clinical attribute information.
-If a product concept lacks route or dose-form information, it may not be
-retained by route-specific filters. This is especially important when
-working with historical RxNorm concepts.</p>
+<div id="use-search_drug-for-a-compact-workflow" class="section level2">
+<h2>Use <code>search_drug()</code> for a compact workflow</h2>
+<p>The preceding sections show the individual steps so that users can
+inspect and control each stage of medication-list construction. For many
+common workflows, <code>search_drug()</code> combines ingredient search,
+product expansion, route filtering, and optional NDC mapping in one
+call.</p>
+<p>To return oral metformin product concepts:</p>
+<div class="sourceCode" id="cb19"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" tabindex="-1"></a><span class="fu">search_drug</span>(</span>
+<span id="cb19-2"><a href="#cb19-2" tabindex="-1"></a>  <span class="at">term =</span> <span class="st">&quot;metformin&quot;</span>,</span>
+<span id="cb19-3"><a href="#cb19-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;rxcui&quot;</span>,</span>
+<span id="cb19-4"><a href="#cb19-4" tabindex="-1"></a>  <span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span></span>
+<span id="cb19-5"><a href="#cb19-5" tabindex="-1"></a>)</span></code></pre></div>
+<p>To return currently active NDCs:</p>
+<div class="sourceCode" id="cb20"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" tabindex="-1"></a><span class="fu">search_drug</span>(</span>
+<span id="cb20-2"><a href="#cb20-2" tabindex="-1"></a>  <span class="at">term =</span> <span class="st">&quot;metformin&quot;</span>,</span>
+<span id="cb20-3"><a href="#cb20-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;ndc&quot;</span>,</span>
+<span id="cb20-4"><a href="#cb20-4" tabindex="-1"></a>  <span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span>,</span>
+<span id="cb20-5"><a href="#cb20-5" tabindex="-1"></a>  <span class="at">ndc_status =</span> <span class="st">&quot;ACTIVE&quot;</span></span>
+<span id="cb20-6"><a href="#cb20-6" tabindex="-1"></a>)</span></code></pre></div>
+<p>Or return both product concepts and NDCs:</p>
+<div class="sourceCode" id="cb21"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" tabindex="-1"></a>metformin <span class="ot">&lt;-</span> <span class="fu">search_drug</span>(</span>
+<span id="cb21-2"><a href="#cb21-2" tabindex="-1"></a>  <span class="at">term =</span> <span class="st">&quot;metformin&quot;</span>,</span>
+<span id="cb21-3"><a href="#cb21-3" tabindex="-1"></a>  <span class="at">return =</span> <span class="st">&quot;both&quot;</span>,</span>
+<span id="cb21-4"><a href="#cb21-4" tabindex="-1"></a>  <span class="at">route =</span> <span class="st">&quot;ORAL&quot;</span>,</span>
+<span id="cb21-5"><a href="#cb21-5" tabindex="-1"></a>  <span class="at">ndc_status =</span> <span class="st">&quot;ACTIVE&quot;</span></span>
+<span id="cb21-6"><a href="#cb21-6" tabindex="-1"></a>)</span>
+<span id="cb21-7"><a href="#cb21-7" tabindex="-1"></a></span>
+<span id="cb21-8"><a href="#cb21-8" tabindex="-1"></a>metformin<span class="sc">$</span>products</span>
+<span id="cb21-9"><a href="#cb21-9" tabindex="-1"></a>metformin<span class="sc">$</span>ndcs</span></code></pre></div>
+<p><code>search_drug()</code> is useful for concise workflows, while the
+step-by-step approach is preferable when you need to audit intermediate
+concepts or apply custom study-specific rules.</p>
 </div>
-<div id="caching-and-api-use" class="section level2">
-<h2>Caching and API use</h2>
-<p><code>rxref</code> is designed to support vectorized workflows, but
-large medication lists can require many API calls. Repeated requests can
-be reduced by enabling caching through <code>rxref_conf()</code>.</p>
-<p>For example, to use an in-memory cache during a session:</p>
-<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a><span class="fu">rxref_conf</span>(<span class="at">cache =</span> cachem<span class="sc">::</span><span class="fu">cache_mem</span>())</span></code></pre></div>
+<div id="work-with-historical-concepts-and-ndc-associations" class="section level2">
+<h2>Work with historical concepts and NDC associations</h2>
+<p>Historical medication-list construction involves two related but
+distinct questions:</p>
+<ul>
+<li><strong>RxNorm concept history:</strong> should the product search
+include concepts that are no longer active in the current RxNorm
+release?</li>
+<li><strong>NDC association history:</strong> should NDC mapping include
+historical direct or indirect NDC associations rather than only
+currently active associations?</li>
+</ul>
+<p>To include active and historical RxNorm product concepts, use
+<code>concept_status = &quot;active_and_historical&quot;</code>:</p>
+<div class="sourceCode" id="cb22"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" tabindex="-1"></a>products_historical <span class="ot">&lt;-</span> <span class="fu">products_for_ingredients</span>(</span>
+<span id="cb22-2"><a href="#cb22-2" tabindex="-1"></a>  ingredients<span class="sc">$</span>ingredient_rxcui,</span>
+<span id="cb22-3"><a href="#cb22-3" tabindex="-1"></a>  <span class="at">concept_status =</span> <span class="st">&quot;active_and_historical&quot;</span></span>
+<span id="cb22-4"><a href="#cb22-4" tabindex="-1"></a>)</span>
+<span id="cb22-5"><a href="#cb22-5" tabindex="-1"></a></span>
+<span id="cb22-6"><a href="#cb22-6" tabindex="-1"></a>products_historical</span></code></pre></div>
+<p>To retrieve historical NDC associations for selected product RxCUIs,
+use the <code>history</code> argument to
+<code>map_rxcui_to_ndc()</code>:</p>
+<div class="sourceCode" id="cb23"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb23-1"><a href="#cb23-1" tabindex="-1"></a>ndcs_historical <span class="ot">&lt;-</span> <span class="fu">map_rxcui_to_ndc</span>(</span>
+<span id="cb23-2"><a href="#cb23-2" tabindex="-1"></a>  products_historical<span class="sc">$</span>product_rxcui,</span>
+<span id="cb23-3"><a href="#cb23-3" tabindex="-1"></a>  <span class="at">history =</span> <span class="st">&quot;all&quot;</span></span>
+<span id="cb23-4"><a href="#cb23-4" tabindex="-1"></a>)</span>
+<span id="cb23-5"><a href="#cb23-5" tabindex="-1"></a></span>
+<span id="cb23-6"><a href="#cb23-6" tabindex="-1"></a>ndcs_historical</span></code></pre></div>
+<p>Use <code>history = &quot;direct&quot;</code> when only NDCs ever directly
+associated with the input RxCUI are desired, and
+<code>history = &quot;all&quot;</code> when indirect associations through remapped
+or archived concepts should also be considered. The <code>status</code>
+argument can then be used to filter the NDCs that were retrieved.</p>
+<p>Historical concepts and NDCs can be important when reconstructing
+exposure in older study periods. They also require additional review
+because historical concepts may have less complete route, dose-form, or
+other clinical metadata than current concepts.</p>
+</div>
+<div id="query-drug-classes-with-rxclass" class="section level2">
+<h2>Query drug classes with RxClass</h2>
+<p><code>rxref</code> also provides access to drug-class relationships
+from the RxClass API. Because different sources classify drugs
+differently, class source and relationship information are retained
+rather than collapsed into a single universal class definition.</p>
+<p>Source-specific convenience functions include <code>get_atc()</code>,
+<code>get_epc()</code>, and <code>get_va()</code>.</p>
+<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a><span class="fu">get_atc</span>(<span class="st">&quot;metformin&quot;</span>, <span class="at">by =</span> <span class="st">&quot;name&quot;</span>)</span>
+<span id="cb24-2"><a href="#cb24-2" tabindex="-1"></a><span class="fu">get_epc</span>(<span class="st">&quot;metformin&quot;</span>, <span class="at">by =</span> <span class="st">&quot;name&quot;</span>)</span></code></pre></div>
+<p>For a broader class-oriented summary, <code>get_drug_classes()</code>
+combines selected class-like assertions from multiple sources:</p>
+<div class="sourceCode" id="cb25"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb25-1"><a href="#cb25-1" tabindex="-1"></a><span class="fu">get_drug_classes</span>(<span class="st">&quot;metformin&quot;</span>, <span class="at">by =</span> <span class="st">&quot;name&quot;</span>)</span></code></pre></div>
+<p><code>get_drug_classes()</code> is experimental because “drug class”
+is not a single native RxClass concept and different source vocabularies
+use different classification logic. For source-specific or
+relationship-specific work, use <code>get_classes()</code> and the
+dedicated RxClass helpers.</p>
+</div>
+<div id="configure-api-behavior" class="section level2">
+<h2>Configure API behavior</h2>
+<p><code>rxref</code> uses an in-memory cache by default so repeated
+identical requests within a session do not need to be sent to the API
+again. Current package settings can be inspected with:</p>
+<div class="sourceCode" id="cb26"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" tabindex="-1"></a><span class="fu">rxref_conf</span>()</span></code></pre></div>
 <p>You can also adjust the delay between API requests:</p>
-<div class="sourceCode" id="cb24"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" tabindex="-1"></a><span class="fu">rxref_conf</span>(<span class="at">rate_delay =</span> <span class="fl">0.2</span>)</span></code></pre></div>
-<p>This can be helpful for large batch workflows or when working
-interactively with many RxCUIs. But, be kind to the API. RxNorm
-specifies a <a href="https://lhncbc.nlm.nih.gov/RxNav/TermsofService.html">maximum
-request rate of 20 per second per IP</a>.</p>
+<div class="sourceCode" id="cb27"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" tabindex="-1"></a><span class="fu">rxref_conf</span>(<span class="at">rate_delay =</span> <span class="fl">0.2</span>)</span></code></pre></div>
+<p>For large batch workflows, caching and an appropriate request delay
+help reduce unnecessary API traffic. RxNav currently specifies a maximum
+request rate of 20 requests per second per IP address; see the <a href="https://lhncbc.nlm.nih.gov/RxNav/TermsofService.html">RxNav Terms
+of Service</a>.</p>
 </div>
 <div id="reproducibility" class="section level2">
 <h2>Reproducibility</h2>
-<p>The public RxNorm and RxClass APIs reflect current source data and
-may change over time as RxNorm releases are updated. For strict
-reproducibility, especially in studies tied to a specific calendar
-period, users should save the medication lists, product concepts, NDC
-mappings, and API outputs used in the final analytic workflow.</p>
-<p>At some point, a future version of <code>rxref</code> may support
-local or release-specific backends for users who need to bind analyses
-to specific RxNorm releases.</p>
+<p>The public RxNorm and RxClass APIs reflect source data that change as
+new releases are published. For analyses that require a reproducible
+medication definition, save the final ingredient list, product concepts,
+NDC mappings, and other API-derived metadata used in the analytic
+workflow.</p>
+<p>This is especially important for studies tied to historical calendar
+periods, because the concepts and mappings returned by the current APIs
+may differ from those available when the original data were
+generated.</p>
 </div>
 <div id="summary" class="section level2">
 <h2>Summary</h2>
-<p><code>rxref</code> supports common medication-identification
-workflows, including:</p>
+<p>A typical <code>rxref</code> workflow is:</p>
 <ol style="list-style-type: decimal">
-<li>resolving names, NDCs, or RxCUIs with <code>resolve()</code>;</li>
-<li>retrieving concept metadata with <code>get_properties()</code>;</li>
-<li>mapping between NDCs and RxCUIs with <code>map_ndc_to_rxcui()</code>
-and <code>map_rxcui_to_ndc()</code>;</li>
-<li>identifying ingredients with <code>find_ingredients()</code>;</li>
-<li>expanding ingredients to products with
+<li>resolve names or identifiers with <code>resolve()</code>;</li>
+<li>inspect concepts with <code>get_properties()</code>;</li>
+<li>identify ingredients with <code>find_ingredients()</code>;</li>
+<li>expand ingredients to products with
 <code>products_for_ingredients()</code>;</li>
-<li>retrieving route and dose-form information with
-<code>get_clinical_attributes()</code>;</li>
-<li>building route-specific product lists with
+<li>refine products using <code>get_clinical_attributes()</code> and
 <code>filter_products_by_route()</code>;</li>
-<li>using <code>search_drug()</code> for compact end-to-end
-workflows.</li>
+<li>map between RxCUIs and NDCs with <code>map_ndc_to_rxcui()</code> and
+<code>map_rxcui_to_ndc()</code>;</li>
+<li>use <code>search_drug()</code> when a compact end-to-end workflow is
+sufficient; and</li>
+<li>query drug-class information with the RxClass helpers when
+needed.</li>
 </ol>
-<p>These functions are intended to support transparent, reproducible
-medication list construction while keeping outputs tidy and compatible
-with common dplyr workflows.</p>
+<p>These tools are intended to support transparent, auditable, and
+reproducible medication-list construction while keeping outputs tidy and
+compatible with common <code>tidyverse</code> workflows.</p>
 </div>
 
 
